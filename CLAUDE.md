@@ -6,10 +6,13 @@ Interactive NCR rail map (DMRC, NMRC and NCRTC): a Leaflet 2D view (the geograph
 
 ## Current phase
 
-Phases 1–8 are committed. Phase 9 (train control and underground visibility) is implemented; owner review and commit pending. The owner replaced the proposed journey-planner scope with this work. Do not start another phase without their go-ahead.
+Phases 1–9 are preserved in the v1 checkpoint (`v1-metro-setup`, `6fb7faa`). Phase 10 (Metro Explorer) is implemented locally for owner review. Read `docs/phase10-plan.md`, `docs/phase10-metro-explorer.md`, Code Summary and decisions #88–#91. Do not start Phase 11 or commit/push without owner direction.
 Track progress in `docs/CODE_SUMMARY.md`.
 
-## Next session: start here (handoff, 2026-11-12)
+## Next session: start here (handoff, 2026-11-15)
+
+**Latest: Metro Explorer.** Three guided real-network missions with a polished menu/HUD, bounded nominal player movement, correct-train boarding/ride/exit, explicit transfer/discovery jumps, arrival assist and browser-local best-medal progress. Default root is the game menu; Free Explore and existing map deep links retain the original tools. Game input/camera have exclusive ownership while playing. Smooth mode uses DPR 1/no shadows/12 city tiles/1,500 trees; Detail restores the existing scene budgets. Input uses an independent timer, not GPU frames. Game exit restores map preferences/holds/speed without rewinding simulated time. TypeScript, lint, production build and 90 tests pass; browser checks cover all missions, save/reload and phone layout. See `docs/review/metro-explorer/`. Keep OSM attribution, nominal/simulated labels and Lahori-Gate-only scope. This is a guided prototype; real-hardware review remains pending. No later phase is authorized.
+
 
 **Latest NCR Places batch (2026-11-14):** 35 places: Delhi 24, Noida/Greater Noida 4, Ghaziabad 4, Meerut 3. Read `docs/phase8-ncr-places.md`, Code Summary and decisions #85–#87. Area/category filters, Parks and area/alias search share the processed GeoJSON. Six new approximate building models and five site outlines add 28,694 triangles / 1,839,980 GLB bytes. Pacific Sahibabad and Augharnath remain site boundaries; never invent building footprints/internal layouts from them. Heights/details are nominal. Per-place snapshot dates retain older captures; seven preserved extracts keep original-file provenance, four new API snapshots are dated 2026-11-14. Existing city mapping is sparse around Shopprix Meerut. TypeScript, lint, data/production builds and 81 tests pass; rail validation remains 0 / 2 / 73. Owner review/commit follows; no further phase or expansion without direction.
 
@@ -97,7 +100,7 @@ npm run data:fetch-regional # new regional OSM API snapshot (preserves DMRC base
 npm run data:fetch-city  # OSM buildings/roads/green within 300 m of stations → data/raw/osm-city/ (network)
 npm run data:fetch-environment # immutable OSM city/roads/landscape/water snapshots; reuses completed requests
 npm run data:city    # baseline + environment snapshots → combined GeoJSON, context, hashed city tiles + report
-npm test             # data, geometry, city, fleet/motion, routing, landmarks and circulation tests (81)
+npm test             # data, geometry, city, fleet/motion, routing, landmarks, circulation and Explorer tests (90)
 ```
 
 After any change to the data or the pipeline, run `npm run data:build && npm test`. Never ship data with validation errors.

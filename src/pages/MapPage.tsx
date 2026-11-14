@@ -14,6 +14,9 @@ import { showLandmark } from "../store/showLandmark";
 import { loadNetwork, type Network } from "../data/loadNetwork";
 import { useMapStore } from "../store/useMapStore";
 import { buildService } from "../utils/trainSim";
+import { buildMissions } from "../game/explorer";
+import { useExplorerStore } from "../store/useExplorerStore";
+import { ExplorerHUD, ExplorerMenu } from "../components/game/ExplorerUI";
 
 // Three.js loads only when the 3D view is opened, so the 2D map stays light.
 const MetroScene = lazy(() =>
@@ -26,6 +29,9 @@ export function MapPage() {
   const [network, setNetwork] = useState<Network | null>(null);
   const [error, setError] = useState<string | null>(null);
   const view = useMapStore((s) => s.view);
+  const mode = useExplorerStore(s => s.mode);
+  const run = useExplorerStore(s => s.run);
+  const missions = useMemo(() => network ? buildMissions(network) : [], [network]);
   // One simulated service shared by the 3D trains, the KPI cards, the train list and station ETAs.
   const service = useMemo(
     () => (network ? buildService(network.routes) : null),
@@ -47,8 +53,17 @@ export function MapPage() {
   if (error) return <Message>Could not load the metro data: {error}</Message>;
   if (!network || !service)
     return <Message>Loading the NCR rail network…</Message>;
+  if (mode === "menu") return <ExplorerMenu network={network} missions={missions} />;
+  const mission = missions.find(m => m.id === run?.missionId);
+  if (mode === "playing" && mission) return <div className="explorer-scene">
+    <Suspense fallback={<Message>Preparing your adventure…</Message>}>
+      <MetroScene network={network} service={service} />
+    </Suspense>
+    <ExplorerHUD network={network} service={service} mission={mission} />
+  </div>;
   return (
     <div className="flex h-dvh flex-col">
+      <button type="button" onClick={() => useExplorerStore.getState().leave("menu")} className="bg-slate-900 px-4 py-2 text-left text-xs text-orange-200 hover:bg-slate-800">← Metro Explorer · Play an adventure</button>
       <TopBar network={network} />
       <main className="relative min-h-0 flex-1">
         {view === "2d" ? (

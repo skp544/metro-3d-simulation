@@ -29,6 +29,9 @@ import { UndergroundWatcher } from "./UndergroundWatcher";
 import { TransferLinks } from "./TransferLinks";
 import { SceneAtmosphere, EnvironmentGround } from "./SceneAtmosphere";
 import { ExploreMovement } from "./ExploreMovement";
+import { ExplorerPlayer } from "./ExplorerPlayer";
+import { useExplorerStore } from "../../store/useExplorerStore";
+import { buildMissions } from "../../game/explorer";
 
 // Reports whether the view is close enough for real track geometry: an 8 m ribbon must be a few pixels wide.
 function LodWatcher({ onChange }: { onChange: (near: boolean) => void }) {
@@ -62,6 +65,10 @@ export function MetroScene({
   service: Service;
 }) {
   const scene = useMemo(() => buildScene3D(network), [network]);
+  const playingGame = useExplorerStore(s => s.mode === "playing");
+  const gameDetail = useExplorerStore(s => s.detail);
+  const lightGame = playingGame && !gameDetail;
+  const missions = useMemo(() => buildMissions(network), [network]);
   const colors = useMemo(
     () =>
       new Map(
@@ -194,12 +201,12 @@ export function MetroScene({
       style={{ background: PALETTE.background }}
     >
       <Canvas
-        shadows
+        shadows={!lightGame}
         flat // no tone mapping: palette colours render as specified, like the reference's flat look
         camera={cameraOptions}
         // Log depth keeps deck, guideway, roads and ground apart from 1 m to 400 km away.
         gl={{ logarithmicDepthBuffer: true }}
-        dpr={[1, 2]}
+        dpr={lightGame ? 1 : [1, 2]}
         aria-label="3D view of the Delhi Metro network"
       >
         <color attach="background" args={[PALETTE.background]} />
@@ -214,15 +221,16 @@ export function MetroScene({
           minDistance={MIN_DISTANCE_M}
           maxDistance={size * 3}
         />
-        <CameraRig
+        {!playingGame && <CameraRig
           projection={scene.projection}
           hub={views.hub}
           network={views.network}
           service={service}
           paths={scene.paths}
-        />
-        <UndergroundWatcher paths={scene.paths} service={service} />
-        <ExploreMovement />
+        />}
+        {!playingGame && <UndergroundWatcher paths={scene.paths} service={service} />}
+        {!playingGame && <ExploreMovement />}
+        {playingGame && <ExplorerPlayer scene={scene} service={service} missions={missions} landmarks={network.landmarks} />}
         <LodWatcher onChange={setNear} />
         {showGround && (
           <EnvironmentGround
@@ -237,6 +245,8 @@ export function MetroScene({
             projection={scene.projection}
             landmarks={network.landmarks}
             onStatus={setEnvironmentStatus}
+            tileLimit={lightGame ? 12 : 48}
+            treeLimit={lightGame ? 1500 : 6000}
           />
           <Landmarks data={network.landmarks} projection={scene.projection} />
         </Suspense>
@@ -252,7 +262,7 @@ export function MetroScene({
         </Suspense>
         <StationLabels stations={scene.stations} names={names} near={near} />
         <TransferLinks network={network} scene={scene} />
-        {journey && (
+        {journey && !playingGame && (
           <RouteOverlay
             journey={journey}
             paths={scene.paths}
@@ -280,7 +290,7 @@ export function MetroScene({
           {environmentStatus}
         </div>
       )}
-      <p className="pointer-events-none absolute right-3 bottom-2 z-[500] max-w-[95vw] rounded bg-white/80 px-2 py-0.5 text-[11px] text-slate-600">
+      {!playingGame && <p className="pointer-events-none absolute right-3 bottom-2 z-[500] max-w-[95vw] rounded bg-white/80 px-2 py-0.5 text-[11px] text-slate-600">
         <span className="sm:hidden">
           © OpenStreetMap contributors (ODbL) · illustrative scene
         </span>
@@ -289,7 +299,7 @@ export function MetroScene({
           Assets (CC0) · trains simulated · road traffic illustrative ·
           architecture nominal
         </span>
-      </p>
+      </p>}
     </div>
   );
 }

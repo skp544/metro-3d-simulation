@@ -1,3 +1,21 @@
+# Handoff: Metro Explorer first playable phase
+
+Updated 2026-11-15. Workspace: `/Users/skp/Development/metro-route`.
+
+## Latest: Metro Explorer browser game
+
+The owner accepted the recommended Explorer direction, requested planning before work and explicitly asked for a good UI. Read `docs/phase10-plan.md`, `docs/phase10-metro-explorer.md`, Code Summary and decisions #88–#91. Baseline is `v1-metro-setup` / `6fb7faa`; the current checkout is `dev`, and the Explorer work is local and uncommitted. No push or later phase is authorized.
+
+Root URL now opens a dark navy/orange adventure menu. Three real-network missions cover a first ride, a Red→Violet interchange and Lahori Gate discovery. W/S/arrows or touch move a small avatar in a bounded **nominal** platform lane. E/the main button boards the correct stopped train, exits at the required stop, changes platforms or stamps discovery. Actual simulated train state/paths drive the player; arrival assist pauses at the target. Skip wait advances the shared clock. Platform changes and station-to-place travel are explicitly labelled jumps, never surveyed walking routes.
+
+Best-medal XP, station visits and place discoveries save locally; active rides reset on reload. Native help supports keyboard focus/Escape. Smooth rendering defaults to DPR 1, no shadows, 12 tiles/1,500 trees; Detail and Free Explore retain the original budgets. Existing `?view`, `?place`, `?route`, camera links/hashes still open the geographic tools; `?mode=explorer` overrides them. Game exit restores map preferences and service holds/speed/play state, without rewinding simulated time.
+
+TypeScript, lint, production build and **90 tests** pass. `scripts/check-explorer.mjs` completes all three journeys, verifies input, transfer/discovery gating, reload persistence, native help, 390×844 layout and return to Free Explore. Browser artifacts/report are in `docs/review/metro-explorer/`; production captures use `scripts/screenshot.mjs`. SwiftShader is not a real-GPU benchmark. Physical phone/GPU review remains pending. Current graph project is `Users-skp-Development-metro-route`; the installed index is older, so check coverage and read changed source as required.
+
+Await owner review before Phase 11, crowds, interiors, driver mode or more missions. Do not commit/push unless asked.
+
+---
+
 # Handoff: Noida, Ghaziabad and Meerut Places added
 
 Updated 2026-11-14. Current workspace: `/Users/skp/Development/metro-route` (macOS / zsh).

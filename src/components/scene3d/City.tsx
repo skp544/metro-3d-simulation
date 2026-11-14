@@ -23,7 +23,7 @@ const TREE_MODELS = [
 ];
 
 /** Real OSM buildings, roads and green areas around the stations, plus Kenney trees inside the green areas. */
-export function City({ projection, landmarks, onStatus }: { projection: Projection; landmarks: LandmarksFC; onStatus: (status:string)=>void }) {
+export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimit = 6000 }: { projection: Projection; landmarks: LandmarksFC; onStatus: (status:string)=>void; tileLimit?: number; treeLimit?: number }) {
   const [environment,setEnvironment]=useState<{manifest:CityManifest;context:EnvironmentContext}|null>(null);
   const [wanted,setWanted]=useState<CityTile[]>([]);
   const [city,setCity]=useState<CityData|null>(null);
@@ -43,7 +43,7 @@ export function City({ projection, landmarks, onStatus }: { projection: Projecti
     waterMap.current.offset.x=(performance.now()*.000009)%1;waterMap.current.offset.y=(performance.now()*.000003)%1;
     if(!environment||performance.now()-last.current.time<600)return;
     last.current.time=performance.now();const t=(controls as unknown as {target?:THREE.Vector3})?.target;if(!t)return;viewTarget.current.copy(t);
-    const next=selectCityTiles(environment.manifest,projection,[t.x,t.z],camera.position.distanceTo(t));
+    const next=selectCityTiles(environment.manifest,projection,[t.x,t.z],camera.position.distanceTo(t)).slice(0,tileLimit);
     const key=next.map(t=>t.id).join()+`:${Math.floor(t.x/300)},${Math.floor(t.z/300)}`;if(key!==last.current.key){last.current.key=key;setWanted(next);}
     else if(!next.length)onStatus("");
   });
@@ -69,12 +69,12 @@ export function City({ projection, landmarks, onStatus }: { projection: Projecti
       }
       const t=viewTarget.current;
       merged.trees.features.sort((a,b)=>{const aa=projection.project(a.geometry.coordinates as [number,number]),bb=projection.project(b.geometry.coordinates as [number,number]);return Math.hypot(aa[0]-t.x,aa[1]-t.z)-Math.hypot(bb[0]-t.x,bb[1]-t.z);});
-      merged.trees.features=merged.trees.features.slice(0,6000);
+      merged.trees.features=merged.trees.features.slice(0,treeLimit);
       setCity(merged);onStatus("");
       const keep=new Set(wanted.map(t=>t.url));for(const key of cache.current.keys())if(cache.current.size>64&&!keep.has(key))cache.current.delete(key);
     }).catch((e:Error)=>{if(active&&e.name!=="AbortError")onStatus("Some surroundings could not load. Move the view to retry.");});
     return ()=>{active=false;abort.abort();};
-  },[wanted,environment,onStatus,projection]);
+  },[wanted,environment,onStatus,projection,treeLimit]);
   const exclusions=useMemo(()=>landmarkExclusions(landmarks),[landmarks]);
   const empty=useMemo<CityData>(()=>({buildings:{type:"FeatureCollection",features:[]},roads:{type:"FeatureCollection",features:[]},green:{type:"FeatureCollection",features:[]},trees:{type:"FeatureCollection",features:[]}}),[]);
   const built=useMemo(()=>buildCity(city??empty,projection,exclusions),[city,empty,projection,exclusions]);
