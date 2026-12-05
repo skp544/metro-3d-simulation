@@ -295,9 +295,9 @@ export function MetroScene({
           © OpenStreetMap contributors (ODbL) · illustrative scene
         </span>
         <span className="hidden sm:inline">
-          Map data © OpenStreetMap contributors (ODbL) · models Kenney + 3D
-          Assets (CC0) · trains simulated · road traffic illustrative ·
-          architecture nominal
+          Map data © OpenStreetMap contributors (ODbL) · models Indian Metro,
+          Kenney + 3D Assets (CC0) · trains simulated · road traffic
+          illustrative · architecture nominal
         </span>
       </p>}
     </div>

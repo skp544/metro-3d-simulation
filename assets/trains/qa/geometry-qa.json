@@ -1,0 +1,25 @@
+{
+  "verdict": "PASS",
+  "mesh_objects": 491,
+  "total_triangles": 9892,
+  "per_collection_triangles": {
+    "COL_Metro_CabFront": 3424,
+    "COL_Metro_Middle": 3044,
+    "COL_Metro_CabRear": 3424
+  },
+  "materials": [
+    "accent",
+    "dark",
+    "glass",
+    "headlight",
+    "lensRed",
+    "rubber",
+    "shell",
+    "steel",
+    "trimWhite",
+    "warn"
+  ],
+  "topology_valid": true,
+  "scale_applied": true,
+  "uv_present": true
+}

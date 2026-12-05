@@ -1,0 +1,31 @@
+{
+  "exports": [
+    {
+      "file": "public/models/dmrc/dmrc-cab.glb",
+      "bytes": 314476,
+      "nodes": 187,
+      "meshes": 170,
+      "materials": 10,
+      "animations": 0,
+      "triangles": 3424
+    },
+    {
+      "file": "public/models/dmrc/dmrc-middle.glb",
+      "bytes": 279332,
+      "nodes": 168,
+      "meshes": 151,
+      "materials": 8,
+      "animations": 0,
+      "triangles": 3044
+    },
+    {
+      "file": "assets/trains/indian-metro-trainset.glb",
+      "bytes": 949780,
+      "nodes": 542,
+      "meshes": 491,
+      "materials": 10,
+      "animations": 1,
+      "triangles": 9892
+    }
+  ]
+}

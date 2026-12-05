@@ -20,14 +20,15 @@ test("fleet formations fit their instance buffers and face both cabs outwards", 
   }
 });
 
-test("regional GLBs merge into bounded, coloured cars without mutating cached sources", async () => {
+test("DMRC and regional GLBs merge into bounded, coloured cars without mutating cached sources", async () => {
   const loader = new GLTFLoader();
-  for (const fleet of [FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro]) {
+  for (const fleet of [FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro]) {
+    const override = fleet.id === "dmrc" ? { accent: "#102694" } : undefined;
     for (const url of fleet.models) {
       const bytes = await readFile(`public${url}`);
       const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
       const originalBounds = new THREE.Box3().setFromObject(gltf.scene).clone();
-      const geometry = regionalCarGeometry(gltf.scene, fleet);
+      const geometry = regionalCarGeometry(gltf.scene, fleet, override);
       const size = geometry.boundingBox!.getSize(new THREE.Vector3());
       assert.ok(Math.abs(size.x - fleet.carWidth) < 1e-5);
       assert.ok(Math.abs(size.z - (fleet.carLength - 0.4)) < 1e-5);
@@ -39,6 +40,11 @@ test("regional GLBs merge into bounded, coloured cars without mutating cached so
       assert.equal(colors.count, positions.count);
       const swatches = new Set(Array.from({ length: colors.count }, (_, i) => `${colors.getX(i).toFixed(3)},${colors.getY(i).toFixed(3)},${colors.getZ(i).toFixed(3)}`));
       assert.ok(swatches.size >= 5, "shell, livery, glass and running gear keep distinct colours");
+      if (fleet.id === "dmrc") {
+        const blue = new THREE.Color("#102694");
+        const key = `${blue.r.toFixed(3)},${blue.g.toFixed(3)},${blue.b.toFixed(3)}`;
+        assert.ok(swatches.has(key), "line livery override paints DMRC accent swatch");
+      }
       assert.ok(positions.count / 3 < 11_000, "bounded geometry per car");
       assert.deepEqual(new THREE.Box3().setFromObject(gltf.scene), originalBounds);
       geometry.dispose();

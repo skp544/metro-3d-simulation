@@ -2,6 +2,24 @@
 
 Every third-party asset in `public/models/`, with its source and licence. Add a row before adding a file.
 
+## Namo Bharat RRTS train assets · 2026-12-05
+
+Original project-authored procedural Blender models of the Namo Bharat (Delhi–Meerut RRTS, Alstom Savli) 6-car semi-high-speed trainset (`scripts/model-namo-bharat.py`, source scene `assets/trains/namo-bharat.blend`), released under CC0 1.0. Replaces the earlier generic 3D Assets RRTS placeholders with the aerodynamic Lotus-Temple-inspired bullet nose, 3-door regional coaches, red/saffron-orange dual stripes, aerodynamic roof shrouds, and Z-arm pantograph.
+
+| Local file | Source | Licence | Use |
+|---|---|---|---|
+| `rrts/rrts-cab.glb` | `scripts/model-namo-bharat.py` | CC0 1.0 | Aerodynamic Namo Bharat RRTS driving cab car (`2,936` triangles, `270,920` bytes) |
+| `rrts/rrts-middle.glb` | `scripts/model-namo-bharat.py` | CC0 1.0 | 3-door RRTS intermediate coach with roof shrouds & pantograph (`2,656` triangles, `248,024` bytes) |
+
+## DMRC Indian Metro train assets · 2026-12-05
+
+Original project-authored procedural Blender models of flat-front Indian Metro (DMRC Hyundai Rotem / Bombardier Movia style) rolling stock, released under CC0 1.0 (`scripts/model-indian-metro.py`, source scene `assets/trains/indian-metro.blend`). At runtime, `Trains.tsx` and `trainFleet.ts` render a 6-car double-ended formation (`[0, 1, 1, 1, 1, 0]`) and dynamically override the `accent` livery slot with each DMRC metro line's colour (`Red`, `Yellow`, `Blue`, `Green`, `Violet`, `Pink`, `Magenta`, `Grey`, `Airport Express`).
+
+| Local file | Source | Licence | Use |
+|---|---|---|---|
+| `dmrc/dmrc-cab.glb` | `scripts/model-indian-metro.py` | CC0 1.0 | Flat-front driving cab car (`3,424` triangles, `314,476` bytes) |
+| `dmrc/dmrc-middle.glb` | `scripts/model-indian-metro.py` | CC0 1.0 | Intermediate passenger car with roof HVAC & Z-arm pantograph (`3,044` triangles, `279,332` bytes) |
+
 ## NCR corridor Places · 2026-11-14
 
 Eleven original procedural Blender assets extend the library to 35 places. Six source-footprint building interpretations and five open site contours add **28,694 triangles / 1,839,980 GLB bytes**; the complete library totals **238,434 triangles / 13,905,604 bytes**. Assets, source script/library and the CC0 model licence remain under `public/models/landmarks/`, `scripts/model-landmarks.py` and `assets/landmarks/landmarks.blend`. Geographic source outlines separately remain OSM-derived ODbL. No third-party mesh or photographic texture is distributed.

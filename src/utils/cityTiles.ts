@@ -1,7 +1,9 @@
-import type { CityManifest } from "../data/cityTypes.ts";
+import type { CityManifest, CityTile } from "../data/cityTypes.ts";
 import type { Projection } from "./projection.ts";
 
 export const CITY_TILE_LIMIT=48;
+/** Distance ordering and camera motion do not change the selected source content. */
+export const citySelectionKey = (tiles: readonly CityTile[]) => tiles.map(t => t.url).sort().join("|");
 /** Budgeted streaming neighbourhood. Overview retains landscape and river, with buildings at local scales. */
 export function selectCityTiles(manifest:CityManifest,projection:Projection,target:[number,number],distance:number){
   if(distance>16000)return [];

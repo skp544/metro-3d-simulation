@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { STRUCTURE, TRAIN } from "../../constants/scene";
 import { PLATFORM_ZONE, type Mission } from "../../game/explorer";
 import { useExplorerStore } from "../../store/useExplorerStore";
-import { simSeconds, useMapStore } from "../../store/useMapStore";
+import { useMapStore } from "../../store/useMapStore";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import type { Service } from "../../utils/trainSim";
 import type { LandmarksFC } from "../../data/types";
 import { pointAt, type Scene3DData } from "./geometry";
@@ -35,7 +36,7 @@ export function ExplorerPlayer({ scene, service, missions, landmarks }: { scene:
   const previousTarget = useRef(new THREE.Vector3());
   const paths = useMemo(() => new Map(scene.paths.map(p => [p.routeId, p])), [scene]);
   const trains = useMemo(() => new Map(service.trains.map(t => [t.id, t])), [service]);
-  useFrame(({ camera, controls }) => {
+  useFrame(({ camera, controls, clock }) => {
     const g = useExplorerStore.getState(), r = g.run;
     const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     if (!r || !root.current || !gate.current || !c) return;
@@ -54,7 +55,7 @@ export function ExplorerPlayer({ scene, service, missions, landmarks }: { scene:
     if (riding) {
       const train = trains.get(r.trainId!)!;
       const s = useMapStore.getState();
-      const state = service.stateAt(train, simSeconds(s), s.trainControls);
+      const state = service.stateAt(train, frameSimSeconds(s, clock), s.trainControls);
       const at = pointAt(path.points, path.km, state.km);
       yaw = at.yaw;
       position.set(at.position[0] - Math.sin(yaw) * state.dir * TRAIN.trackOffset, at.position[1] + 6, at.position[2] - Math.cos(yaw) * state.dir * TRAIN.trackOffset);
