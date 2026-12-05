@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { LEVEL_HEIGHT, STRUCTURE, VERTICAL_EXAGGERATION as VE } from "../../constants/scene.ts";
 import { buildStructures } from "./buildStructures.ts";
-import { buildScene3D, type V3 } from "./geometry.ts";
+import { buildScene3D, smoothSegmentCorners, type V3 } from "./geometry.ts";
 
 const read = async (f: string) => JSON.parse(await readFile(`data/processed/${f}.geojson`, "utf8"));
 const network = {
@@ -78,4 +78,17 @@ test("structure budget: merged/instanced, counts reported", () => {
   const strips = b.aboveParts.find((p) => p.key === "edgeStrip")!.matrices.length;
   assert.equal(strips / 2 + b.belowStations.length, scene.stations.filter((s) => s.lineId).length, "two continuous platform edge strips per above-ground station");
   assert.ok(total < 1_000_000, "under 1M triangles for the whole network");
+});
+
+test("smoothSegmentCorners: fillets sharp interior turns while keeping endpoints and monotonic km", () => {
+  const raw: V3[] = [[0, 10, 0], [100, 10, 0], [100, 10, 100]];
+  const kms = [0, 0.1, 0.2];
+  const { points, km } = smoothSegmentCorners(raw, kms);
+  assert.deepEqual(points[0], raw[0]);
+  assert.deepEqual(points.at(-1), raw.at(-1));
+  assert.ok(points.length >= 6, `expected subdivided arc, got ${points.length} vertices`);
+  for (let i = 1; i < km.length; i++) assert.ok(km[i] > km[i - 1], "km strictly increasing");
+  // Filleted corner pulls inward from the sharp 90-degree vertex (100, 10, 0).
+  const mid = points[Math.floor(points.length / 2)];
+  assert.ok(mid[0] < 98 && mid[2] > 2, `corner midpoint not filleted: ${mid}`);
 });

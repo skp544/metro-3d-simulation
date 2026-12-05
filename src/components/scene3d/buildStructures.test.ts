@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { STRUCTURE as S, TRAIN } from "../../constants/scene.ts";
-import { boxMatrix, extrudeRect, localBox, offsetPath, ohePortalMatrices, pillarMatrices, sleeperMatrices, spansWhere, stationParts } from "./buildStructures.ts";
+import { boxMatrix, extrudeRect, localBox, offsetPath, ohePortalMatrices, pillarMatrices, sleeperMatrices, spansWhere, stationParts, tunnelPortalsAndRamps } from "./buildStructures.ts";
 
 type V3 = [number, number, number];
 const straight = (len: number, y: number): V3[] => Array.from({ length: 11 }, (_, i) => [(i * len) / 10, y, 0]);
@@ -112,4 +112,20 @@ test("ohePortalMatrices: central masts clear trains, fit under station roofs, an
   assert.ok(Math.abs(pos.y - (12 + S.ohe.mastHeight / 2)) < 1e-6);
   droppers[0].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
   assert.ok(Math.abs(pos.y - (12 + (S.ohe.contactHeight + S.ohe.messengerHeight) / 2)) < 1e-6);
+});
+
+test("tunnelPortalsAndRamps: places deduplicated portal headwalls and retaining ramp walls clearing OHE", () => {
+  // Ramp descending from +12 m (elevated) down to -15 m (underground) along +X.
+  const rampA: V3[] = [[0, 12, 0], [400, 0, 0], [800, -15, 0]];
+  const rampB: V3[] = [[800, -15, 2], [400, 0, 2], [0, 12, 2]]; // opposing pair within 2 m should deduplicate
+  const res = tunnelPortalsAndRamps(
+    [
+      { routeId: "a", lineId: "yellow", points: rampA, km: [0, 0.4, 0.8] },
+      { routeId: "b", lineId: "yellow", points: rampB, km: [0, 0.4, 0.8] },
+    ],
+    new Map([["yellow", "#ffcd00"]]),
+  );
+  assert.equal(res.portalFascias.length, 1);
+  assert.equal(res.portalConcrete.length, 3);
+  assert.ok(res.rampWalls !== null && res.rampWalls.getAttribute("position").count > 0);
 });

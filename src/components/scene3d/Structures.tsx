@@ -79,6 +79,9 @@ export function Structures({
       <Swept geometry={built.deck} color={PALETTE.deck} />
       <Swept geometry={built.deckEdges} vertexColors />
       <Swept geometry={built.girder} color={PALETTE.deck} />
+      <Swept geometry={built.rampWalls} color={PALETTE.deck} />
+      <Instances matrices={built.portalConcrete} color={PALETTE.deck} />
+      <Instances matrices={built.portalFascias} colors={built.portalFasciaColors} color="#ffffff" />
       <Instances
         matrices={built.piers}
         color={PALETTE.pillar}

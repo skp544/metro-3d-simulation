@@ -11,8 +11,8 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 | 2 | **Time-of-day IST lighting & light winter mist** | `Done` | `daylight.ts`, `SceneAtmosphere.tsx`, `SceneRig.tsx`, `City.tsx`, `UrbanLife.tsx`, `environmentTextures.ts`, `TopBar.tsx`, `useMapStore.ts` | `daylight.test.ts`, `tsc -b`, `oxlint` (0/0), verified `dawn-low.png`, `dusk-low.png`, `night-low.png` |
 | 3 | **Night-duty Metro Depots (`23:30–05:30` IST stabling)** | `Done` | `depots.ts`, `depots.test.ts`, `trainSim.ts`, `Structures.tsx`, `Trains.tsx`, `SceneRig.tsx`, `KpiCards.tsx`, `FollowCard.tsx`, `TrainControlManager.tsx`, `StationPanel.tsx`, `MapPage.tsx` | `depots.test.ts` + `trainSim.test.ts` curfew test pass, verified `depot-low.png` |
 | 4 | **Yamuna & canal surface detail** | `Done` | `environmentTextures.ts`, `buildCity.ts`, `City.tsx` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildCity.test.ts` (5/5), verified `yamuna-day.png` & `yamuna-bank-dusk.png` |
-| 5 | **Smooth viaduct/rail curve geometry** | `Planned` | Fillet/subdivide sharp OSM polyline bends in `geometry.ts` so viaducts, rails, and OHE wires curve smoothly | — |
-| 6 | **Tunnel portals & ramp headwalls** | `Planned` | Retaining U-trough walls and portal headwalls at ground transitions (`buildStructures.ts`) | — |
+| 5 | **Smooth viaduct/rail curve geometry** | `Done` | `geometry.ts`, `geometry.test.ts` | `geometry.test.ts` (5/5; steepest grade `3.43%`, total `823,880` tris `< 1M`), verified `curve-day.png` |
+| 6 | **Tunnel portals & ramp headwalls** | `Done` | `buildStructures.ts`, `Structures.tsx`, `buildStructures.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildStructures.test.ts` (11/11), `geometry.test.ts` (6/6), verified `portal-blue.png` |
 | 7 | **Station door animation & glowing train lights** | `Planned` | Open/animated doors when stopped at stations (`atStationId`) + emissive headlights/destination boards (`Trains.tsx`) | — |
 | 8 | **Custom Blender models for Aqua & Meerut Metro** | `Planned` | Replace generic 3D Assets GLBs for `aqua` & `meerut_metro` with custom lightweight Blender GLBs | — |
 | 9 | **Platform Screen Doors (PSDs), signage & station people** | `Planned` | Glass PSDs on Pink/Magenta/RRTS, physical station boards, instanced commuters using `circulationLayout` | — |
@@ -43,3 +43,11 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 - Added `waterNormalTexture()` (`256×256` tileable tangent-space normal map with multi-harmonic wave slopes) and upgraded `waterTexture()` in `environmentTextures.ts`.
 - Switched `City.tsx` water meshes to a shared animated `MeshStandardMaterial` (`roughness: 0.16`, `metalness: 0.42`, `envMapIntensity: 1.35`) with counter-drifting `map`/`normalMap` offsets and subtle time-of-day horizon color reflections.
 - Expanded `buildCity.ts` shoreline banks (`c.banks`) into a two-tier sandy shoal (`4.6 m`, `#c8be9b`) and turf/earth embankment berm (`10.5 m`, `#939c79`).
+
+### 5. Smooth Viaduct & Rail Curve Geometry *(Done)*
+- Added `smoothSegmentCorners(pts, kms)` in `src/components/scene3d/geometry.ts`, applying quadratic Bezier filleting (`2–4` subdivisions, adaptive `<= 24 m` arm clamped inside segment lengths) on interior corners `>= ~8°` while keeping station platform zones (`60 m` around segment joints) straight and maintaining monotonic `km`.
+- Both `RoutePath3D` (viaduct deck, girders, parapets, platforms, `pointAt`/`carPose`) and `TrackRun3D` (rails, plinth trackBed, ballast, OHE wires) share the filleted curve vertices within the 1M triangle network budget (`~823,880` triangles vs `763,540` baseline).
+
+### 6. Tunnel Portals & Ramp Headwalls *(Done)*
+- Added `tunnelPortalsAndRamps(paths, colors)` in `src/components/scene3d/buildStructures.ts`, locating deduplicated underground portal crossings (`y = -4.2 m`) across routes while keeping `at_grade` stretches untouched.
+- Added concrete portal side piers, top lintel arch slabs clearing the OHE messenger wire (`+2.52 m..+4.10 m`), line-coloured portal fascia brows, and continuous concrete retaining U-trough ramp walls (`rampWalls`, curb top `>= +1.05 m` down to the descending track slab), rendered cleanly in `Structures.tsx`.

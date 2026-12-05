@@ -60,6 +60,8 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
   const deckBottom = S.deckSlab + S.girderDepth + S.pierCap.depth;
   const piers = showElevated ? pillarMatrices(above.map((s) => s.points), S.pillarSpacing, S.pillarSize, deckBottom, level) : [];
 
+  const rampInfra = showUnderground ? tunnelPortalsAndRamps(paths, colors) : { rampWalls: null, portalConcrete: [], portalFascias: [], portalFasciaColors: [] };
+
   return {
     // Viaduct, drawn at every distance.
     deck: showElevated ? extrudeRect(above.map((s) => ({ ...s, color: plain })), S.deckHalfWidth, -S.deckSlab, 0, all) : null,
@@ -91,6 +93,8 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
     circulationStations: aboveStations.filter(s => !sharedIds.has(s.stationId) && hasCirculation(s)),
     belowStations: belowStations.map((s) => boxMatrix(s.position, s.yaw!, S.stationLength, S.stationHalfWidth, -S.stationBelowTrack * VE, S.stationAboveTrack * VE)),
     belowStationIds: belowStations.map((s) => s.stationId),
+    // Underground ramp retaining U-trough walls and concrete portal headwalls.
+    ...rampInfra,
   };
 }
 
@@ -440,4 +444,144 @@ export function boxMatrix(position: V3, yaw: number, length: number, halfWidth: 
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
     new THREE.Vector3(length, top - bottom, halfWidth * 2),
   );
+}
+
+/**
+ * Tunnel portal headwalls (where track descends to `portalY`) and concrete retaining U-trough
+ * walls flanking cut-and-cover ramp transitions between surface and portal.
+ */
+export function tunnelPortalsAndRamps(
+  paths: Scene3DData["paths"],
+  colors: Map<string, string>,
+  portalY = -4.2 * VE,
+) {
+  const seen = new Set<string>();
+  const portalConcrete: THREE.Matrix4[] = [];
+  const portalFascias: THREE.Matrix4[] = [];
+  const portalFasciaColors: THREE.Color[] = [];
+  const rampWallSpans: V3[][] = [];
+
+  for (const p of paths) {
+    const pts = p.points;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const da = a[1] - portalY;
+      const db = b[1] - portalY;
+      if (da === 0 || (da > 0 && db > 0) || (da < 0 && db < 0)) continue;
+
+      const t = da / (da - db);
+      const px = a[0] + t * (b[0] - a[0]);
+      const pz = a[2] + t * (b[2] - a[2]);
+      const key = `${Math.round(px / 22)},${Math.round(pz / 22)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      // Outward vector points from underground (lower y) toward open surface ramp (higher y).
+      const outSign = b[1] > a[1] ? 1 : -1;
+      const dx = (b[0] - a[0]) * outSign;
+      const dz = (b[2] - a[2]) * outSign;
+      const yaw = Math.atan2(-dz, dx);
+      const portalPos: V3 = [px, 0, pz];
+
+      // Side piers flank track envelope; top lintel clears messenger wire (6.55 m above track => +2.35 m at portalY = -4.2).
+      for (const side of [-1, 1]) {
+        portalConcrete.push(
+          localBox(portalPos, yaw, {
+            along: 0,
+            across: side * (S.deckHalfWidth + 0.55),
+            length: 7.5,
+            halfWidth: 0.65,
+            bottom: portalY,
+            top: 4.1,
+          }),
+        );
+      }
+      // Concrete portal headwall arch & rear tunnel crown hood.
+      portalConcrete.push(
+        localBox(portalPos, yaw, {
+          along: -1.6,
+          across: 0,
+          length: 10.2,
+          halfWidth: S.deckHalfWidth + 1.15,
+          bottom: 2.52,
+          top: 4.1,
+        }),
+      );
+      portalFascias.push(
+        localBox(portalPos, yaw, {
+          along: 3.35,
+          across: 0,
+          length: 0.45,
+          halfWidth: S.deckHalfWidth + 1.22,
+          bottom: 3.15,
+          top: 3.82,
+        }),
+      );
+      portalFasciaColors.push(new THREE.Color(colors.get(p.lineId) ?? "#3b82f6"));
+
+      // Collect the contiguous descending ramp trough from surface (~+1.8 m) down into the portal.
+      const step = outSign; // walk towards surface along the ramp
+      const ramp: V3[] = [[px, portalY, pz]];
+      for (let k = step > 0 ? i : i - 1; k >= 0 && k < pts.length; k += step) {
+        ramp.push(pts[k]);
+        if (pts[k][1] > 1.8 * VE || Math.hypot(pts[k][0] - px, pts[k][2] - pz) > 220) break;
+      }
+      if (ramp.length >= 2) {
+        if (step < 0) ramp.reverse();
+        rampWallSpans.push(ramp);
+      }
+    }
+  }
+
+  // Sweep left/right retaining walls whose top stays above ground curb height (+1.05 m) down to the descending track slab.
+  const rampWalls = extrudeRetainingWalls(rampWallSpans);
+  return { rampWalls, portalConcrete, portalFascias, portalFasciaColors };
+}
+
+function extrudeRetainingWalls(spans: V3[][]): THREE.BufferGeometry | null {
+  if (!spans.length) return null;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const w = S.parapetHalfThickness + 0.08;
+  const edgeOffset = S.deckHalfWidth - S.parapetHalfThickness;
+  const pushWallSide = (wallPts: V3[]) => {
+    const left = leftNormals(wallPts);
+    const bot = (i: number) => wallPts[i][1] - S.deckSlab;
+    const top = (i: number) => Math.max(wallPts[i][1] + S.parapetHeight, 1.05);
+    const corner = (i: number, side: 1 | -1, y: number): V3 => [
+      wallPts[i][0] + side * left[i][0] * w,
+      y,
+      wallPts[i][2] + side * left[i][1] * w,
+    ];
+    const faces: [(i: number) => V3, (i: number) => V3][] = [
+      [(i) => corner(i, 1, top(i)), (i) => corner(i, -1, top(i))],
+      [(i) => corner(i, 1, bot(i)), (i) => corner(i, 1, top(i))],
+      [(i) => corner(i, -1, top(i)), (i) => corner(i, -1, bot(i))],
+    ];
+    for (const [e0, e1] of faces) {
+      const base = pos.length / 3;
+      for (let i = 0; i < wallPts.length; i++) {
+        pos.push(...e0(i), ...e1(i));
+        col.push(1, 1, 1, 1, 1, 1);
+      }
+      for (let i = 0; i < wallPts.length - 1; i++) {
+        const [a, b, c, d] = [base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 3];
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+  };
+  for (const span of spans) {
+    if (span.length < 2) continue;
+    pushWallSide(offsetPath(span, edgeOffset));
+    pushWallSide(offsetPath(span, -edgeOffset));
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
