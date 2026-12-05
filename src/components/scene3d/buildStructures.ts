@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { PALETTE, STRUCTURE as S, VERTICAL_EXAGGERATION as VE } from "../../constants/scene.ts";
 import type { InfraType, StationType } from "../../data/types.ts";
-import type { Scene3DData } from "./geometry.ts";
+import { leftNormals, type Scene3DData } from "./geometry.ts";
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -47,6 +47,8 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
   const half = S.trackSpacing / 2;
   const tracks = runs.flatMap((r) => [half, -half].map((d) => offsetPath(r.points, d)));
   const rails = tracks.flatMap((t) => [S.railHalfGauge, -S.railHalfGauge].map((d) => ({ points: offsetPath(t, d), color: plain })));
+  const oheRunPoints = runs.filter((r) => r.type !== "underground").map((r) => r.points);
+  const oheTracks = oheRunPoints.flatMap((pts) => [half, -half].map((d) => offsetPath(pts, d)));
 
   const stations = scene.stations.filter(
     (s) => f.showStations && s.lineId !== null && !f.hiddenLines.includes(s.lineId) && !f.hiddenStationTypes.includes(s.stationType as StationType),
@@ -80,6 +82,10 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
     tracks,
     ballast: extrudeRect(runs.filter((r) => r.type === "at_grade" || r.type === "unknown").map((r) => ({ points: r.points, color: plain })), S.ballastHalfWidth, -0.15, S.sleeper.top - 0.08, upper),
     rails: extrudeRect(rails, S.railHalfWidth, S.sleeper.top, S.railTop, upper),
+    oheRuns: oheRunPoints,
+    oheTracks,
+    oheContactWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth, S.ohe.contactHeight - 0.03, S.ohe.contactHeight + 0.03, upper),
+    oheMessengerWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth * 0.8, S.ohe.messengerHeight - 0.025, S.ohe.messengerHeight + 0.025, upper),
     // Stations.
     aboveParts: stationParts(aboveStations, colors, sharedIds),
     circulationStations: aboveStations.filter(s => !sharedIds.has(s.stationId) && hasCirculation(s)),
@@ -253,42 +259,87 @@ export function localBox(position: V3, yaw: number, { along = 0, across = 0, len
  */
 export function sleeperMatrices(tracks: V3[][], centre: [number, number], radius: number, spacing = S.sleeper.spacing, max = 40_000): THREE.Matrix4[] {
   const out: THREE.Matrix4[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
   const size = new THREE.Vector3(S.sleeper.width, S.sleeper.top - S.sleeper.bottom, S.sleeper.length);
-  const [cx, cz] = centre;
-  const r2 = radius * radius;
-  for (const t of tracks) {
-    let next = 0; // distance along this track of the next sleeper
-    let walked = 0; // distance along this track to the start of segment i
-    for (let i = 1; i < t.length && out.length < max; i++) {
-      const [a, b] = [t[i - 1], t[i]];
-      const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
-      const seg = Math.hypot(dx, dz);
-      // Closest point of the segment to the centre: skip the whole segment if it is outside the radius.
-      const k = seg > 0 ? Math.min(1, Math.max(0, ((cx - a[0]) * dx + (cz - a[2]) * dz) / (seg * seg))) : 0;
-      if ((a[0] + k * dx - cx) ** 2 + (a[2] + k * dz - cz) ** 2 < r2) {
-        const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-dz, dx));
-        for (; next <= walked + seg && out.length < max; next += spacing) {
-          const u = seg > 0 ? (next - walked) / seg : 0;
-          const [x, y, z] = [a[0] + u * dx, a[1] + u * (b[1] - a[1]), a[2] + u * dz];
-          if ((x - cx) ** 2 + (z - cz) ** 2 < r2) out.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + (S.sleeper.bottom + S.sleeper.top) / 2, z), q, size));
-        }
-      }
-      walked += seg;
-      if (next < walked) next += Math.ceil((walked - next) / spacing) * spacing; // keep the spacing across skipped segments
-    }
-  }
+  walkAlongPaths(tracks, centre, radius, spacing, max, (x, y, z, q) => {
+    out.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + (S.sleeper.bottom + S.sleeper.top) / 2, z), q, size));
+  });
   return out;
 }
 
-/** Horizontal unit normals to the left of travel at each point (averaged over the neighbouring segments). */
-function leftNormals(points: V3[]): [number, number][] {
-  return points.map((_, i) => {
-    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
-    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
-    const len = Math.hypot(dx, dz) || 1;
-    return [dz / len, -dx / len];
+/**
+ * Nearby 25 kV AC OHE hardware: central portal masts with dual cantilever arms between tracks,
+ * plus vertical dropper hangers connecting messenger and contact wires over each track.
+ */
+export function ohePortalMatrices(
+  runs: V3[][],
+  tracks: V3[][],
+  centre: [number, number],
+  radius = S.ohe.radius,
+  mastSpacing = S.ohe.mastSpacing,
+  dropperSpacing = S.ohe.dropperSpacing,
+  maxMasts = 4_000,
+  maxDroppers = 12_000,
+) {
+  const masts: THREE.Matrix4[] = [];
+  const cantilevers: THREE.Matrix4[] = [];
+  const steadyArms: THREE.Matrix4[] = [];
+  const droppers: THREE.Matrix4[] = [];
+
+  const mastSize = new THREE.Vector3(0.22, S.ohe.mastHeight, 0.22);
+  const armSpan = S.trackSpacing + 0.6;
+  const cantileverSize = new THREE.Vector3(0.14, 0.14, armSpan);
+  const steadySize = new THREE.Vector3(0.08, 0.08, S.trackSpacing + 0.35);
+  const dropperH = S.ohe.messengerHeight - S.ohe.contactHeight;
+  const dropperSize = new THREE.Vector3(0.045, dropperH, 0.045);
+
+  walkAlongPaths(runs, centre, radius, mastSpacing, maxMasts, (x, y, z, q) => {
+    masts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.mastHeight / 2, z), q, mastSize));
+    cantilevers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.messengerHeight + 0.08, z), q, cantileverSize));
+    steadyArms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.contactHeight + 0.08, z), q, steadySize));
   });
+
+  walkAlongPaths(tracks, centre, radius, dropperSpacing, maxDroppers, (x, y, z, q) => {
+    droppers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.contactHeight + dropperH / 2, z), q, dropperSize));
+  });
+
+  return { masts, cantilevers, steadyArms, droppers };
+}
+
+function walkAlongPaths(
+  paths: V3[][],
+  centre: [number, number],
+  radius: number,
+  spacing: number,
+  max: number,
+  visit: (x: number, y: number, z: number, q: THREE.Quaternion) => void,
+) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const [cx, cz] = centre;
+  const r2 = radius * radius;
+  let count = 0;
+  for (const t of paths) {
+    let next = 0;
+    let walked = 0;
+    for (let i = 1; i < t.length && count < max; i++) {
+      const [a, b] = [t[i - 1], t[i]];
+      const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+      const seg = Math.hypot(dx, dz);
+      const k = seg > 0 ? Math.min(1, Math.max(0, ((cx - a[0]) * dx + (cz - a[2]) * dz) / (seg * seg))) : 0;
+      if ((a[0] + k * dx - cx) ** 2 + (a[2] + k * dz - cz) ** 2 < r2) {
+        const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-dz, dx));
+        for (; next <= walked + seg && count < max; next += spacing) {
+          const u = seg > 0 ? (next - walked) / seg : 0;
+          const [x, y, z] = [a[0] + u * dx, a[1] + u * (b[1] - a[1]), a[2] + u * dz];
+          if ((x - cx) ** 2 + (z - cz) ** 2 < r2) {
+            visit(x, y, z, q);
+            count++;
+          }
+        }
+      }
+      walked += seg;
+      if (next < walked) next += Math.ceil((walked - next) / spacing) * spacing;
+    }
+  }
 }
 
 /** The path moved `d` metres sideways (left of travel when positive), at the same heights. */

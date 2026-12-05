@@ -14,7 +14,7 @@ import {
   fleetForLine,
   regionalCarGeometry,
 } from "./trainFleet";
-import { trainPitch, UNDERGROUND_Y } from "./trainGeometry";
+import { carPose, UNDERGROUND_Y } from "./trainGeometry";
 import { TrainSpeed } from "../ui/TrainSpeed";
 
 const RENDER_RADIUS_M = 5000; // full models only near the view target; further away is sub-pixel anyway
@@ -147,26 +147,20 @@ export function Trains({
         // The simulated position is the formation's middle; each fleet has its own car count/length.
         const off = carOffset(fleet, j);
         const carKm = Math.min(end, Math.max(0, state.km + (state.dir * off) / 1000));
-        const at = pointAt(path.points, path.km, carKm);
+        const pose = carPose(path, carKm, state.dir, TRAIN.trackOffset, fleet.carLength * 0.32);
         // Cull per car, not the whole train at its midpoint, at tunnel portals.
-        if (groundVisible(s) && at.position[1] < UNDERGROUND_Y) continue;
-        const [fx, fz] = [
-          Math.cos(at.yaw) * state.dir,
-          -Math.sin(at.yaw) * state.dir,
-        ];
+        if (groundVisible(s) && pose.position[1] < UNDERGROUND_Y) continue;
         const type = fleet.formation[j];
-        const yaw =
-          Math.atan2(fx, fz) + (j === fleet.formation.length - 1 ? Math.PI : 0);
-        // Left-hand running: shift to the left of travel (left of (fx, fz) is (fz, −fx)).
+        const isRearCab = j === fleet.formation.length - 1;
+        const yaw = pose.yaw + (isRearCab ? Math.PI : 0);
         tmp.p.set(
-          at.position[0] + fz * TRAIN.trackOffset,
-          at.position[1] + STRUCTURE.railTop,
-          at.position[2] - fx * TRAIN.trackOffset,
+          pose.position[0],
+          pose.position[1] + STRUCTURE.railTop,
+          pose.position[2],
         );
-        const pitch = trainPitch(path, carKm, state.dir);
         tmp.m.compose(
           tmp.p,
-          tmp.q.setFromEuler(tmp.e.set(j === fleet.formation.length - 1 ? pitch : -pitch, yaw, 0, "YXZ")),
+          tmp.q.setFromEuler(tmp.e.set(isRearCab ? pose.pitch : -pose.pitch, yaw, 0, "YXZ")),
           renderCars.get(train.lineId)![type].scale,
         );
         lineMeshes?.[type]?.setMatrixAt(c[type]++, tmp.m);

@@ -130,6 +130,16 @@ export function buildScene3D(network: NetworkGeometry): Scene3DData {
   return { projection, runs, paths, stations, bounds };
 }
 
+/** Horizontal unit normals to the left of travel at each point (averaged over the neighbouring segments). */
+export function leftNormals(points: V3[]): [number, number][] {
+  return points.map((_, i) => {
+    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+    const len = Math.hypot(dx, dz) || 1;
+    return [dz / len, -dx / len];
+  });
+}
+
 /** Point and heading at distance `km` along a polyline whose vertices sit at `kms` (ascending). Binary search: trains call this per car per frame. */
 export function pointAt(points: V3[], kms: number[], km: number) {
   let [lo, hi] = [1, points.length - 1];

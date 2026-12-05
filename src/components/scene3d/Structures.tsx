@@ -5,6 +5,7 @@ import { PALETTE, STRUCTURE } from "../../constants/scene";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
 import {
   buildStructures,
+  ohePortalMatrices,
   sleeperMatrices,
   stationDetailParts,
 } from "./buildStructures";
@@ -82,6 +83,9 @@ export function Structures({
           />
           <Sleepers tracks={built.tracks} />
           <Swept geometry={built.rails} color={PALETTE.rail} shadow={false} />
+          <Swept geometry={built.oheContactWire} color={PALETTE.oheWire} shadow={false} />
+          <Swept geometry={built.oheMessengerWire} color={PALETTE.oheWire} shadow={false} />
+          <OheHardware runs={built.oheRuns} tracks={built.oheTracks} />
         </>
       )}
       {/* Underground is hidden by the opaque ground; "X-ray" (ground off) reveals it. */}
@@ -214,6 +218,92 @@ function Sleepers({ tracks }: { tracks: [number, number, number][][] }) {
       <boxGeometry />
       <meshLambertMaterial color={PALETTE.sleeper} flatShading />
     </instancedMesh>
+  );
+}
+
+const OHE_MAST_CAPACITY = 4_000;
+const OHE_DROPPER_CAPACITY = 12_000;
+
+/**
+ * Nearby 25 kV AC OHE portal masts, dual cantilever arms, and vertical droppers within
+ * STRUCTURE.ohe.radius of the camera target. Refills as the view moves, matching Sleepers.
+ */
+function OheHardware({
+  runs,
+  tracks,
+}: {
+  runs: [number, number, number][][];
+  tracks: [number, number, number][][];
+}) {
+  const mastsRef = useRef<THREE.InstancedMesh>(null);
+  const armsRef = useRef<THREE.InstancedMesh>(null);
+  const steadyRef = useRef<THREE.InstancedMesh>(null);
+  const droppersRef = useRef<THREE.InstancedMesh>(null);
+  const placedAt = useRef<{ x: number; z: number; tracks: unknown } | null>(null);
+
+  useLayoutEffect(() => {
+    for (const r of [mastsRef, armsRef, steadyRef, droppersRef]) {
+      if (r.current) r.current.count = 0;
+    }
+  }, []);
+
+  useFrame(({ camera, controls }) => {
+    const target = (controls as unknown as { target?: THREE.Vector3 } | null)?.target;
+    if (!target || !mastsRef.current || !armsRef.current || !steadyRef.current || !droppersRef.current) return;
+    const visible = camera.position.distanceTo(target) < SLEEPER_MAX_DISTANCE_M;
+    for (const r of [mastsRef, armsRef, steadyRef, droppersRef]) {
+      if (r.current) r.current.visible = visible;
+    }
+    const last = placedAt.current;
+    if (
+      !visible ||
+      (last &&
+        last.tracks === tracks &&
+        Math.hypot(target.x - last.x, target.z - last.z) < SLEEPER_REFRESH_M)
+    )
+      return;
+
+    const { masts, cantilevers, steadyArms, droppers } = ohePortalMatrices(
+      runs,
+      tracks,
+      [target.x, target.z],
+      STRUCTURE.ohe.radius,
+      STRUCTURE.ohe.mastSpacing,
+      STRUCTURE.ohe.dropperSpacing,
+      OHE_MAST_CAPACITY,
+      OHE_DROPPER_CAPACITY,
+    );
+    const apply = (mesh: THREE.InstancedMesh, list: THREE.Matrix4[]) => {
+      list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.count = list.length;
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    apply(mastsRef.current, masts);
+    apply(armsRef.current, cantilevers);
+    apply(steadyRef.current, steadyArms);
+    apply(droppersRef.current, droppers);
+    placedAt.current = { x: target.x, z: target.z, tracks };
+  });
+
+  return (
+    <>
+      <instancedMesh ref={mastsRef} args={[undefined, undefined, OHE_MAST_CAPACITY]} frustumCulled={false}>
+        <boxGeometry />
+        <meshLambertMaterial color={PALETTE.oheMast} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={armsRef} args={[undefined, undefined, OHE_MAST_CAPACITY]} frustumCulled={false}>
+        <boxGeometry />
+        <meshLambertMaterial color={PALETTE.oheMast} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={steadyRef} args={[undefined, undefined, OHE_MAST_CAPACITY]} frustumCulled={false}>
+        <boxGeometry />
+        <meshLambertMaterial color={PALETTE.oheMast} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={droppersRef} args={[undefined, undefined, OHE_DROPPER_CAPACITY]} frustumCulled={false}>
+        <boxGeometry />
+        <meshLambertMaterial color={PALETTE.oheWire} flatShading />
+      </instancedMesh>
+    </>
   );
 }
 

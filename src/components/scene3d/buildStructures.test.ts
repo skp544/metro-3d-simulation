@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { STRUCTURE as S, TRAIN } from "../../constants/scene.ts";
-import { boxMatrix, extrudeRect, localBox, offsetPath, pillarMatrices, sleeperMatrices, spansWhere, stationParts } from "./buildStructures.ts";
+import { boxMatrix, extrudeRect, localBox, offsetPath, ohePortalMatrices, pillarMatrices, sleeperMatrices, spansWhere, stationParts } from "./buildStructures.ts";
 
 type V3 = [number, number, number];
 const straight = (len: number, y: number): V3[] => Array.from({ length: 11 }, (_, i) => [(i * len) / 10, y, 0]);
@@ -93,4 +93,23 @@ test("sleeperMatrices: evenly spaced along the track, only near the view, capped
   assert.ok(Math.abs((nx[0] / 0.65) - Math.round(nx[0] / 0.65)) < 1e-6, "same positions as the full set: no jump when the window moves");
   assert.equal(sleeperMatrices([track], [500, 0], 10_000, 0.65, 50).length, 50);
   assert.equal(sleeperMatrices([track], [500, 5000], 100, 0.65).length, 0);
+});
+
+test("ohePortalMatrices: central masts clear trains, fit under station roofs, and align droppers between wires", () => {
+  const run = straight(450, 12);
+  const tracks = [S.trackSpacing / 2, -S.trackSpacing / 2].map((d) => offsetPath(run, d));
+  const { masts, cantilevers, steadyArms, droppers } = ohePortalMatrices([run], tracks, [225, 0], 1000);
+  assert.equal(masts.length, 11);
+  assert.equal(cantilevers.length, masts.length);
+  assert.equal(steadyArms.length, masts.length);
+  assert.equal(droppers.length, 2 * (Math.floor(450 / S.ohe.dropperSpacing) + 1));
+
+  assert.ok(S.ohe.contactHeight >= S.railTop + TRAIN.carHeight, "contact wire clears coach roof at pantograph height");
+  assert.ok(S.ohe.mastHeight < S.roof.eave, "OHE portal masts clear elevated station roof eaves");
+
+  const pos = new THREE.Vector3();
+  masts[0].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+  assert.ok(Math.abs(pos.y - (12 + S.ohe.mastHeight / 2)) < 1e-6);
+  droppers[0].decompose(pos, new THREE.Quaternion(), new THREE.Vector3());
+  assert.ok(Math.abs(pos.y - (12 + (S.ohe.contactHeight + S.ohe.messengerHeight) / 2)) < 1e-6);
 });
