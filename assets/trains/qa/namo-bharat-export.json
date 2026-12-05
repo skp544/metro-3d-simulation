@@ -1,0 +1,31 @@
+{
+  "exports": [
+    {
+      "file": "public/models/rrts/rrts-cab.glb",
+      "bytes": 270920,
+      "nodes": 150,
+      "meshes": 137,
+      "materials": 10,
+      "animations": 0,
+      "triangles": 2936
+    },
+    {
+      "file": "public/models/rrts/rrts-middle.glb",
+      "bytes": 248024,
+      "nodes": 145,
+      "meshes": 132,
+      "materials": 9,
+      "animations": 0,
+      "triangles": 2656
+    },
+    {
+      "file": "assets/trains/namo-bharat-trainset.glb",
+      "bytes": 816108,
+      "nodes": 445,
+      "meshes": 406,
+      "materials": 11,
+      "animations": 1,
+      "triangles": 8528
+    }
+  ]
+}

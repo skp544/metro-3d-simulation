@@ -3,6 +3,8 @@ import { create } from "zustand";
 import type { InfraType, StationType } from "../data/types";
 import { controlTrains, type TrainControls } from "../utils/trainControl";
 import type { UndergroundMode } from "../utils/underground";
+import { simSeconds } from "../utils/simulationClock";
+export { simSeconds } from "../utils/simulationClock";
 export { groundVisible, type UndergroundMode } from "../utils/underground";
 
 type LngLat = [number, number];
@@ -90,14 +92,6 @@ interface MapState {
 
 const toggle = <T>(list: T[], v: T) =>
   list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-
-/** Simulated seconds (Unix epoch) for the given clock state. */
-export const simSeconds = (
-  s: Pick<MapState, "playing" | "speed" | "clock">,
-  now = performance.now(),
-) =>
-  s.clock.simAtBase +
-  (s.playing ? ((now - s.clock.realAtBase) / 1000) * s.speed : 0);
 
 const routeParam = (new URLSearchParams(location.search).get("route") ?? "")
   .split(",")

@@ -2,6 +2,15 @@
 
 Newest first. Each entry: date, decision, reason.
 
+## 2026-11-14: Metro Explorer first playable phase
+
+| # | Topic | Decision | Reason |
+| --- | --- | --- | --- |
+| 88 | Browser game (user) | Build the recommended Metro Explorer, planning first, with polished game UI. Limit Phase 10 to three guided missions: first ride, interchange and Red Fort discovery. Preserve the v1 checkpoint `6fb7faa`; work locally and leave committing to the owner. | Owner accepted the Explorer direction and explicitly requested the UI look good. A complete small journey provides a playable foundation before larger game systems. |
+| 89 | Geographic and gameplay boundaries | Resolve missions from existing station/place IDs through the real route planner. Use nominal bounded platform lanes, explicit platform changes and a labelled landmark discovery jump. No city-wide walking, entrance claims, new source data, driver controls or crowds in this phase. | Existing geometry does not establish surveyed pedestrian routes or station interiors. Keep simulation and nominal labels visible. |
+| 90 | Shared simulation | Board only a stopped, unheld train at the correct station, route and direction, near the gate. Use the existing service and clock; offer an explicit wait skip and ×1/×4/×8. Pause at the required exit and on tab hiding. Snapshot and restore map filters, service controls and speed when leaving a mission. | Avoid a second train simulation or a UI-only pretend journey; arrival assistance makes accelerated and touch play usable. |
+| 91 | Presentation and progress | A dark navy/warm orange mission screen, actual-network SVG, quiet game HUD, native help dialog, touch/keyboard controls and medal screen. Default the root URL to adventures; preserve existing map deep links and Free Explore. Store versioned best results and discoveries in localStorage, with safe fallbacks and replay-stable XP. Active rides remain session-only. | A focused game interface should coexist with geographic tools. Browser-only progress needs no account or backend and should tolerate unavailable/corrupt storage. |
+
 ## 2026-11-14: Noida, Ghaziabad and Meerut Places
 
 | # | Topic | Decision | Reason |

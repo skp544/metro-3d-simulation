@@ -1,0 +1,65 @@
+[
+  {
+    "file": "indian-metro-cab.glb",
+    "roundtrip_ok": true,
+    "imported_objects": 284,
+    "bounds_min_m": [
+      -1.632,
+      -11.07,
+      -0.022
+    ],
+    "bounds_max_m": [
+      1.632,
+      10.94,
+      4.15
+    ],
+    "size_m": [
+      3.264,
+      22.01,
+      4.172
+    ],
+    "animated_nodes": 16
+  },
+  {
+    "file": "indian-metro-middle.glb",
+    "roundtrip_ok": true,
+    "imported_objects": 267,
+    "bounds_min_m": [
+      -1.632,
+      -10.94,
+      -0.022
+    ],
+    "bounds_max_m": [
+      1.632,
+      10.94,
+      4.651
+    ],
+    "size_m": [
+      3.264,
+      21.88,
+      4.673
+    ],
+    "animated_nodes": 16
+  },
+  {
+    "file": "indian-metro-trainset.glb",
+    "roundtrip_ok": true,
+    "imported_objects": 835,
+    "bounds_min_m": [
+      -1.632,
+      -32.67,
+      -0.022
+    ],
+    "bounds_max_m": [
+      1.632,
+      32.67,
+      4.651
+    ],
+    "size_m": [
+      3.264,
+      65.34,
+      4.673
+    ],
+    "animated_nodes": 48
+  }
+]

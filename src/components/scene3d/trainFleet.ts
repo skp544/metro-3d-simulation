@@ -1,4 +1,5 @@
-// Visual profiles only: service timing still comes from trainSim. Regional models are generic CC0 assets.
+// Visual profiles only: service timing still comes from trainSim.
+// DMRC uses project-authored flat-front Indian Metro GLBs; regional fleets use generic CC0 assets.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { TRAIN } from "../../constants/scene.ts";
@@ -15,13 +16,21 @@ export interface Fleet {
 const dir = "/models/regional/";
 export const FLEETS: Record<string, Fleet> = {
   dmrc: {
-    id: "dmrc", models: ["a", "b", "c"].map(c => `/models/kenney/train/train-electric-subway-${c}.glb`),
-    formation: [0, 1, 2, 1, 2, 0], carLength: TRAIN.carLength, carWidth: TRAIN.carWidth, bodyHeight: TRAIN.carHeight,
+    id: "dmrc",
+    models: ["/models/dmrc/dmrc-cab.glb", "/models/dmrc/dmrc-middle.glb"],
+    formation: [0, 1, 1, 1, 1, 0],
+    carLength: TRAIN.carLength,
+    carWidth: TRAIN.carWidth,
+    bodyHeight: TRAIN.carHeight,
   },
   rrts: {
-    id: "rrts", models: [dir + "rrts-cab.glb", dir + "rrts-middle.glb"], formation: [0, 1, 1, 1, 1, 0],
-    carLength: 22, carWidth: 3.2, bodyHeight: 3.9,
-    livery: { shell: "#cbd2d7", accent: "#ce3830", warn: "#ce3830" },
+    id: "rrts",
+    models: ["/models/rrts/rrts-cab.glb", "/models/rrts/rrts-middle.glb"],
+    formation: [0, 1, 1, 1, 1, 0],
+    carLength: 22,
+    carWidth: 3.2,
+    bodyHeight: 3.9,
+    livery: { shell: "#d5dce0", accent: "#ce242b", orange: "#f0631e" },
   },
   aqua: {
     id: "aqua", models: [dir + "aqua-cab.glb", dir + "metro-middle.glb"], formation: [0, 1, 1, 0],
@@ -40,9 +49,14 @@ export const FLEET_MODEL_URLS = [...new Set(Object.values(FLEETS).flatMap(f => f
 export const carCapacity = (fleet: Fleet, type: number, trains: number) => fleet.formation.filter(t => t === type).length * trains;
 export const carOffset = (fleet: Fleet, car: number) => ((fleet.formation.length - 1) / 2 - car) * fleet.carLength;
 
-/** Bake the source's material colours into geometry so each car needs one instanced draw call. */
-export function regionalCarGeometry(scene: THREE.Object3D, fleet: Fleet) {
+/** Bake the source's material colours (with optional per-line livery overrides) into vertex colours so each car needs one instanced draw call. */
+export function regionalCarGeometry(
+  scene: THREE.Object3D,
+  fleet: Fleet,
+  liveryOverride?: Record<string, string>,
+) {
   scene.updateMatrixWorld(true);
+  const livery = liveryOverride ? { ...fleet.livery, ...liveryOverride } : fleet.livery;
   const parts: THREE.BufferGeometry[] = [];
   const body = new THREE.Box3();
   scene.traverse(o => {
@@ -67,7 +81,7 @@ export function regionalCarGeometry(scene: THREE.Object3D, fleet: Fleet) {
     const groups = source.groups.length ? source.groups : [{ start: 0, count, materialIndex: 0 }];
     for (const group of groups) {
       const material = materials[group.materialIndex ?? 0];
-      const color = fleet.livery?.[material.name] ? new THREE.Color(fleet.livery[material.name]) : material.color;
+      const color = livery?.[material.name] ? new THREE.Color(livery[material.name]) : material.color;
       for (let i = group.start; i < Math.min(count, group.start + group.count); i++) {
         color.toArray(colors, i * 3);
         if (material.name === "shell") body.expandByPoint(new THREE.Vector3().fromBufferAttribute(geometry.getAttribute("position"), i));

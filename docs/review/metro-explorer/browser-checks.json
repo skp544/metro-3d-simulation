@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-11-14T18:37:21.069Z",
+  "checks": [
+    "Help dialog keyboard focus and Escape",
+    "Pointer movement reaches gate and clears after release",
+    "first-ride: board, ride, arrival pause, exit, reward",
+    "change-lines: board, ride, arrival pause, exit, transfer, reward",
+    "red-fort: board, ride, arrival pause, exit, discovery and stamp, reward",
+    "Three medals and discovered place survive reload",
+    "390×844 menu and game fit; movement controls avoid action card",
+    "Free Explore restores existing map UI"
+  ],
+  "errors": [],
+  "note": "Headless Chrome uses SwiftShader; actual GPU frame rate remains unmeasured. Browser clock advances use actual service dwell times."
+}

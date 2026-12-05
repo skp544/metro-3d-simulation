@@ -9,6 +9,7 @@ import { useCommand } from "../../store/useCommand";
 import { groundVisible, simSeconds, useMapStore, viewHandoff } from "../../store/useMapStore";
 import { metresPerPixelAtDistance, zoomForMetresPerPixel, type Projection } from "../../utils/projection";
 import type { Service } from "../../utils/trainSim";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import { pointAt, type RoutePath3D, type StationPoint3D } from "./geometry";
 
 export type View3D = { target: THREE.Vector3; position: THREE.Vector3 };
@@ -35,12 +36,12 @@ export function CameraRig({ projection, hub, network, service, paths }: { projec
   const trainById = useMemo(() => new Map(service.trains.map((t) => [t.id, t])), [service]);
 
   /** Where a simulated train is now (null if unknown or its line is hidden). */
-  const trainPosition = (trainId: string) => {
+  const trainPosition = (trainId: string, timeS?: number) => {
     const s = useMapStore.getState();
     const train = trainById.get(trainId);
     const path = train && pathById.get(train.routeId);
     if (!train || !path || s.hiddenLines.includes(train.lineId)) return null;
-    return new THREE.Vector3(...pointAt(path.points, path.km, service.stateAt(train, simSeconds(s), s.trainControls).km).position);
+    return new THREE.Vector3(...pointAt(path.points, path.km, service.stateAt(train, timeS ?? simSeconds(s), s.trainControls).km).position);
   };
   const flyTo = (to: View3D, anchor: THREE.Vector3 | null = null) => {
     if (!controls) return;
@@ -96,10 +97,10 @@ export function CameraRig({ projection, hub, network, service, paths }: { projec
     }
   });
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
     if (!controls) return;
     const store = useMapStore.getState();
-    const followed = store.follow ? trainPosition(store.follow.trainId) : null;
+    const followed = store.follow ? trainPosition(store.follow.trainId, frameSimSeconds(store, clock)) : null;
     if (store.follow && !followed) store.followTrain(null); // its line was hidden
 
     const a = anim.current;

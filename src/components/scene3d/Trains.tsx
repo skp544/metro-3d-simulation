@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Html, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { STRUCTURE, TRAIN } from "../../constants/scene";
-import { groundVisible, simSeconds, useMapStore } from "../../store/useMapStore";
+import { groundVisible, useMapStore } from "../../store/useMapStore";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import type { Service, TrainState } from "../../utils/trainSim";
 import { pointAt, type Scene3DData } from "./geometry";
 import {
   carCapacity,
   carOffset,
-  FLEETS,
   FLEET_MODEL_URLS,
   fleetForLine,
   regionalCarGeometry,
@@ -18,7 +17,6 @@ import {
 import { trainPitch, UNDERGROUND_Y } from "./trainGeometry";
 import { TrainSpeed } from "../ui/TrainSpeed";
 
-const CAR_MODELS = FLEETS.dmrc.models;
 const RENDER_RADIUS_M = 5000; // full models only near the view target; further away is sub-pixel anyway
 
 /** Where each train is this frame; shared with the labels and the train dots. */
@@ -26,52 +24,6 @@ type Live = Map<
   string,
   { position: THREE.Vector3; state: TrainState; visible: boolean }
 >;
-
-/** Merge a Kenney car (body + wheel sets, one shared material) into one geometry in model space. */
-function mergeCar(scene: THREE.Object3D) {
-  scene.updateMatrixWorld(true);
-  const parts: THREE.BufferGeometry[] = [];
-  let material: THREE.MeshStandardMaterial | null = null;
-  scene.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    parts.push(m.geometry.clone().applyMatrix4(m.matrixWorld));
-    material ??= m.material as THREE.MeshStandardMaterial;
-  });
-  const geometry = mergeGeometries(parts) ?? parts[0];
-  geometry.computeBoundingBox();
-  return { geometry, material: material! };
-}
-
-/** DMRC look: stainless body with a line-coloured band. Repaints the model's stripe palette cell. */
-function stripeMaterial(base: THREE.MeshStandardMaterial, color: string) {
-  const img = base.map!.image as CanvasImageSource & {
-    width: number;
-    height: number;
-  };
-  const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [img.width, img.height];
-  const g = canvas.getContext("2d")!;
-  g.drawImage(img, 0, 0);
-  g.fillStyle = color;
-  // Stripe cell of Kenney's colormap: column 5 of 16, bottom row of 4 (docs/ASSETS.md).
-  g.fillRect(
-    (5 * img.width) / 16,
-    (3 * img.height) / 4,
-    img.width / 16,
-    img.height / 4,
-  );
-  const map = new THREE.CanvasTexture(canvas);
-  Object.assign(map, {
-    flipY: base.map!.flipY,
-    colorSpace: base.map!.colorSpace,
-    magFilter: base.map!.magFilter,
-    minFilter: base.map!.minFilter,
-  });
-  const m = base.clone();
-  m.map = map;
-  return m;
-}
 
 export function Trains({
   scene,
@@ -87,23 +39,7 @@ export function Trains({
   near: boolean;
 }) {
   const models = useGLTF(FLEET_MODEL_URLS);
-  const cars = useMemo(
-    () =>
-      CAR_MODELS.map((url) =>
-        mergeCar(models[FLEET_MODEL_URLS.indexOf(url)].scene),
-      ),
-    [models],
-  );
   const lines = useMemo(() => [...colors.keys()], [colors]);
-  const materials = useMemo(
-    () =>
-      new Map(
-        lines
-          .filter((l) => fleetForLine(l).id === "dmrc")
-          .map((l) => [l, stripeMaterial(cars[0].material, colors.get(l)!)]),
-      ),
-    [lines, cars, colors],
-  );
   const paths = useMemo(
     () => new Map(scene.paths.map((p) => [p.routeId, p])),
     [scene.paths],
@@ -114,34 +50,18 @@ export function Trains({
     return n;
   }, [service]);
 
-  // Real DMRC car proportions from the middle car's model-space size (Kenney cars are toy-scaled).
-  const scale = useMemo(() => {
-    const s = cars[1].geometry.boundingBox!.getSize(new THREE.Vector3());
-    return new THREE.Vector3(
-      TRAIN.carWidth / s.x,
-      TRAIN.carHeight / cars[1].geometry.boundingBox!.max.y,
-      TRAIN.carLength / s.z,
-    );
-  }, [cars]);
-
   const renderCars = useMemo(
     () =>
       new Map(
         lines.map((lineId) => {
           const fleet = fleetForLine(lineId);
-          if (fleet.id === "dmrc")
-            return [
-              lineId,
-              cars.map((car) => ({
-                geometry: car.geometry,
-                material: materials.get(lineId)!,
-                scale,
-              })),
-            ] as const;
+          // DMRC trains take their metro line's colour on the exterior accent bands and emblem.
+          const liveryOverride =
+            fleet.id === "dmrc" ? { accent: colors.get(lineId)! } : undefined;
           const material = new THREE.MeshStandardMaterial({
             vertexColors: true,
-            roughness: 0.65,
-            metalness: 0.15,
+            roughness: 0.55,
+            metalness: 0.2,
           });
           return [
             lineId,
@@ -149,6 +69,7 @@ export function Trains({
               geometry: regionalCarGeometry(
                 models[FLEET_MODEL_URLS.indexOf(url)].scene,
                 fleet,
+                liveryOverride,
               ),
               material,
               scale: new THREE.Vector3(1, 1, 1),
@@ -156,16 +77,15 @@ export function Trains({
           ] as const;
         }),
       ),
-    [lines, cars, materials, scale, models],
+    [lines, colors, models],
   );
 
   useEffect(
     () => () => {
-      for (const [lineId, parts] of renderCars)
-        if (fleetForLine(lineId).id !== "dmrc") {
-          parts.forEach((p) => p.geometry.dispose());
-          parts[0].material.dispose();
-        }
+      for (const [, parts] of renderCars) {
+        parts.forEach((p) => p.geometry.dispose());
+        parts[0].material.dispose();
+      }
     },
     [renderCars],
   );
@@ -189,9 +109,9 @@ export function Trains({
     }),
     [],
   );
-  useFrame(({ controls }) => {
+  useFrame(({ controls, clock }) => {
     const s = useMapStore.getState();
-    const t = simSeconds(s);
+    const t = frameSimSeconds(s, clock);
     const target = (controls as unknown as { target?: THREE.Vector3 } | null)
       ?.target;
     const counts = new Map<string, number[]>(

@@ -4,11 +4,12 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { PALETTE } from "../../constants/scene";
 import { loadEnvironment } from "../../data/loadCity";
-import type { City as CityData, CityManifest, CityTile, EnvironmentContext } from "../../data/cityTypes";
+import type { CityManifest, CityTile, EnvironmentContext } from "../../data/cityTypes";
 import type { Projection } from "../../utils/projection";
-import { buildCity, landmarkExclusions } from "./buildCity";
+import { landmarkExclusions } from "./buildCity";
+import { disposeCity, unpackCity, type BuiltCity, type CityBuildRequest, type CityBuildResponse } from "./cityGeometryTransfer";
 import { facadeTexture, waterTexture } from "./environmentTextures";
-import { selectCityTiles } from "../../utils/cityTiles";
+import { citySelectionKey, selectCityTiles } from "../../utils/cityTiles";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
 import { UrbanLife } from "./UrbanLife";
 import { WaterLabels } from "./WaterLabels";
@@ -23,16 +24,32 @@ const TREE_MODELS = [
 ];
 
 /** Real OSM buildings, roads and green areas around the stations, plus Kenney trees inside the green areas. */
-export function City({ projection, landmarks, onStatus }: { projection: Projection; landmarks: LandmarksFC; onStatus: (status:string)=>void }) {
+export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimit = 6000 }: { projection: Projection; landmarks: LandmarksFC; onStatus: (status:string)=>void; tileLimit?: number; treeLimit?: number }) {
   const [environment,setEnvironment]=useState<{manifest:CityManifest;context:EnvironmentContext}|null>(null);
   const [wanted,setWanted]=useState<CityTile[]>([]);
-  const [city,setCity]=useState<CityData|null>(null);
-  const cache=useRef(new Map<string,CityData>());
+  const [built,setBuilt]=useState<BuiltCity>({chunks:[],trees:[[],[],[],[]],paths:[],stats:{buildings:0,trees:0}});
+  const [backdrop,setBackdrop]=useState<BuiltCity|null>(null);
+  const worker=useRef<Worker|null>(null);
+  const requestIds=useRef({near:0,context:0});
   const last=useRef({time:0,key:""});
   const viewTarget=useRef(new THREE.Vector3());
   const showGround=useMapStore(groundVisible),showWater=useMapStore(s=>s.showWater);
   const [facade,water]=useMemo(()=>[facadeTexture(),waterTexture()],[]);
   const waterMap=useRef(water);
+  const exclusions=useMemo(()=>landmarkExclusions(landmarks),[landmarks]);
+  useEffect(()=>{
+    const builder=new Worker(new URL("./cityGeometry.worker.ts",import.meta.url),{type:"module"});
+    worker.current=builder;
+    builder.onmessage=({data}:MessageEvent<CityBuildResponse>)=>{
+      if(data.id!==requestIds.current[data.kind])return;
+      if("error" in data){onStatus("Some surroundings could not load. Move the view to retry.");return;}
+      const next=unpackCity(data.city);
+      if(data.kind==="context")setBackdrop(next);
+      else {setBuilt(next);onStatus("");}
+    };
+    builder.onerror=()=>onStatus("Surroundings unavailable. The train simulation remains active.");
+    return ()=>{builder.terminate();worker.current=null;};
+  },[onStatus]);
   useEffect(() => {
     let active=true;onStatus("Loading surroundings…");
     loadEnvironment().then(e=>{if(active)setEnvironment(e);},(e:Error)=>{if(active)onStatus(`Surroundings unavailable: ${e.message}`);});
@@ -43,44 +60,24 @@ export function City({ projection, landmarks, onStatus }: { projection: Projecti
     waterMap.current.offset.x=(performance.now()*.000009)%1;waterMap.current.offset.y=(performance.now()*.000003)%1;
     if(!environment||performance.now()-last.current.time<600)return;
     last.current.time=performance.now();const t=(controls as unknown as {target?:THREE.Vector3})?.target;if(!t)return;viewTarget.current.copy(t);
-    const next=selectCityTiles(environment.manifest,projection,[t.x,t.z],camera.position.distanceTo(t));
-    const key=next.map(t=>t.id).join()+`:${Math.floor(t.x/300)},${Math.floor(t.z/300)}`;if(key!==last.current.key){last.current.key=key;setWanted(next);}
+    const next=selectCityTiles(environment.manifest,projection,[t.x,t.z],camera.position.distanceTo(t)).slice(0,tileLimit);
+    const key=citySelectionKey(next);if(key!==last.current.key){last.current.key=key;setWanted(next);}
     else if(!next.length)onStatus("");
   });
   useEffect(()=>{
-    if(!environment)return;
-    const abort=new AbortController();let active=true;
-    onStatus(wanted.length?"Loading surroundings…":"");
-    const queue=[...wanted];
-    const worker=async()=>{
-      while(queue.length){const t=queue.shift()!;if(cache.current.has(t.url))continue;
-        const r=await fetch(t.url,{signal:abort.signal});if(!r.ok)throw new Error(`HTTP ${r.status}`);
-        cache.current.set(t.url,await r.json() as CityData);
-      }
-    };
-    Promise.all(Array.from({length:4},worker)).then(()=>{
-      if(!active)return;
-      const merged:CityData={buildings:{type:"FeatureCollection",features:[]},roads:{type:"FeatureCollection",features:[]},green:{type:"FeatureCollection",features:[]},trees:{type:"FeatureCollection",features:[]}};
-      const seen=new Set<string>();
-      for(const t of wanted){const data=cache.current.get(t.url)!;
-        for(const f of data.buildings.features)if(!seen.has(f.properties.id)){seen.add(f.properties.id);merged.buildings.features.push(f);}
-        for(const f of data.roads.features)if(!seen.has(f.properties.id+":road")){seen.add(f.properties.id+":road");merged.roads.features.push(f);}
-        merged.trees.features.push(...data.trees.features);
-      }
-      const t=viewTarget.current;
-      merged.trees.features.sort((a,b)=>{const aa=projection.project(a.geometry.coordinates as [number,number]),bb=projection.project(b.geometry.coordinates as [number,number]);return Math.hypot(aa[0]-t.x,aa[1]-t.z)-Math.hypot(bb[0]-t.x,bb[1]-t.z);});
-      merged.trees.features=merged.trees.features.slice(0,6000);
-      setCity(merged);onStatus("");
-      const keep=new Set(wanted.map(t=>t.url));for(const key of cache.current.keys())if(cache.current.size>64&&!keep.has(key))cache.current.delete(key);
-    }).catch((e:Error)=>{if(active&&e.name!=="AbortError")onStatus("Some surroundings could not load. Move the view to retry.");});
-    return ()=>{active=false;abort.abort();};
-  },[wanted,environment,onStatus,projection]);
-  const exclusions=useMemo(()=>landmarkExclusions(landmarks),[landmarks]);
-  const empty=useMemo<CityData>(()=>({buildings:{type:"FeatureCollection",features:[]},roads:{type:"FeatureCollection",features:[]},green:{type:"FeatureCollection",features:[]},trees:{type:"FeatureCollection",features:[]}}),[]);
-  const built=useMemo(()=>buildCity(city??empty,projection,exclusions),[city,empty,projection,exclusions]);
-  const backdrop=useMemo(()=>environment?buildCity(empty,projection,[],environment.context):null,[environment,empty,projection]);
-  useEffect(()=>()=>{for(const c of built.chunks)for(const [key,g]of Object.entries(c))if(key!=="key")(g as THREE.BufferGeometry|null)?.dispose();},[built]);
-  useEffect(()=>()=>{for(const c of backdrop?.chunks??[])for(const [key,g]of Object.entries(c))if(key!=="key")(g as THREE.BufferGeometry|null)?.dispose();},[backdrop]);
+    if(!environment||!worker.current)return;
+    const request:CityBuildRequest={kind:"context",id:++requestIds.current.context,origin:projection.origin,context:environment.context};
+    worker.current.postMessage(request);
+  },[environment,projection]);
+  useEffect(()=>{
+    if(!environment||!worker.current)return;
+    const request:CityBuildRequest={kind:"near",id:++requestIds.current.near,origin:projection.origin,tiles:wanted,
+      target:[viewTarget.current.x,viewTarget.current.z],treeLimit,exclusions};
+    worker.current.postMessage(request);
+  },[wanted,environment,projection,treeLimit,exclusions]);
+  // Keep the previous scenery on screen until the latest worker result is ready.
+  useEffect(()=>()=>disposeCity(built),[built]);
+  useEffect(()=>()=>disposeCity(backdrop),[backdrop]);
   return (
     <group>
       {showGround&&backdrop?.chunks.map(c=><group key={c.key}>

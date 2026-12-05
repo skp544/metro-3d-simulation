@@ -1,0 +1,26 @@
+{
+  "verdict": "PASS",
+  "mesh_objects": 406,
+  "total_triangles": 8528,
+  "per_collection_triangles": {
+    "COL_RRTS_CabFront": 2936,
+    "COL_RRTS_Middle": 2656,
+    "COL_RRTS_CabRear": 2936
+  },
+  "materials": [
+    "accent",
+    "dark",
+    "glass",
+    "headlight",
+    "lensRed",
+    "orange",
+    "rubber",
+    "shell",
+    "steel",
+    "trimWhite",
+    "warn"
+  ],
+  "topology_valid": true,
+  "scale_applied": true,
+  "uv_present": true
+}
