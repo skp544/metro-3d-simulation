@@ -51,3 +51,31 @@ test("next arrivals at an interchange cover each line and direction, soonest fir
   assert.ok(a.every((x, i) => i === 0 || a[i - 1].inS <= x.inS));
   assert.ok(a.every((x) => x.inS >= 0 && x.inS <= TRAIN.headwayS * 2));
 });
+
+test("nightCurfew parks all trains in depots after 23:30 IST and pulls out after 05:30 IST", () => {
+  const curfewService = buildService(routes, TRAIN, { nightCurfew: true });
+  const at2345 = Date.UTC(2026, 11, 5, 18, 15, 0) / 1000; // 23:45 IST
+  const at0400 = Date.UTC(2026, 11, 5, 22, 30, 0) / 1000; // 04:00 IST next day
+  const at0537 = Date.UTC(2026, 11, 6, 0, 7, 0) / 1000; // 05:37 IST (after morning pull-out)
+  const at1230 = Date.UTC(2026, 11, 6, 7, 0, 0) / 1000; // 12:30 IST
+
+  for (const t of curfewService.trains) {
+    const late = curfewService.stateAt(t, at2345);
+    assert.equal(late.serviceMode, "depot");
+    assert.equal(late.depotProgress, 1);
+    assert.equal(late.speedKmh, 0);
+
+    const preDawn = curfewService.stateAt(t, at0400);
+    assert.equal(preDawn.serviceMode, "depot");
+    assert.equal(preDawn.depotProgress, 1);
+
+    const morning = curfewService.stateAt(t, at0537);
+    assert.equal(morning.serviceMode, "revenue");
+    assert.equal(morning.depotProgress, 0);
+
+    const day = curfewService.stateAt(t, at1230);
+    assert.equal(day.serviceMode, "revenue");
+  }
+  assert.deepEqual(curfewService.nextArrivals("stn_rck", at2345), []);
+  assert.ok(curfewService.nextArrivals("stn_rck", at1230).length > 0);
+});

@@ -64,10 +64,13 @@ export function FollowCard({
       <span className="font-semibold text-slate-900">{train.id}</span>
       <TrainSpeed state={s} showLimit />
       <span className="hidden text-slate-600 sm:inline">
-        → {names.get(s.terminusId)} ·{" "}
-        {s.atStationId
-          ? `at ${names.get(s.atStationId)}`
-          : `next ${names.get(s.nextStationId)}`}
+        {s.serviceMode === "depot"
+          ? "Parked in Depot (23:30–05:30 IST)"
+          : s.serviceMode === "pullout"
+            ? `Pulling out from depot → ${names.get(s.terminusId)}`
+            : s.serviceMode === "stabling"
+              ? `Returning to depot (${names.get(s.terminusId)})`
+              : `→ ${names.get(s.terminusId)} · ${s.atStationId ? `at ${names.get(s.atStationId)}` : `next ${names.get(s.nextStationId)}`}`}
       </span>
       <span className="hidden text-[11px] text-slate-400 md:inline">
         simulated

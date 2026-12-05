@@ -147,8 +147,8 @@ export function StationPanel({
         </h3>
         {!arrivals.length && (
           <p className="text-xs text-amber-700">
-            No active trains scheduled here. Restart trains in the Control
-            Manager.
+            No active trains right now (trains stable in depots from 23:30 to
+            05:30 IST, or may be stopped in the Control Manager).
           </p>
         )}
         <ul className="space-y-1">

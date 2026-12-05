@@ -5,6 +5,7 @@
 import { TRAIN } from "../constants/scene.ts";
 import type { RoutesFC } from "../data/types.ts";
 import { trainSpeedProfile } from "../constants/trainSpeeds.ts";
+import { istSecondsOfDay } from "./daylight.ts";
 import { buildRun, motionAt, type RunProfile } from "./trainMotion.ts";
 import { isTrainHeld, trainTime, type TrainControls } from "./trainControl.ts";
 
@@ -33,8 +34,11 @@ export interface SimTrain {
   id: string; // e.g. "RD-07" (simulated identifier)
   routeId: string;
   lineId: string;
+  lineIndex: number; // 0-based index within `lineId` (determines depot stabling bay & pull-out wave)
   offsetS: number;
 }
+
+export type ServiceMode = "revenue" | "stabling" | "depot" | "pullout";
 
 export interface TrainState {
   held: boolean;
@@ -46,6 +50,36 @@ export interface TrainState {
   terminusId: string; // where this trip ends
   progress: number; // 0..1 of the current one-way trip
   speedKmh: number; // instantaneous speed in simulated time; zero during station dwells
+  serviceMode?: ServiceMode;
+  depotProgress?: number; // 0 = mainline revenue track, 1 = stabled inside line depot
+}
+
+export const CURFEW_START_S = 23 * 3600 + 30 * 60; // 23:30 IST
+export const CURFEW_END_S = 5 * 3600 + 30 * 60; // 05:30 IST
+
+/** Morning pull-out (`05:30–05:38 IST`), daytime revenue, evening stabling (`23:25–23:30 IST`), and night depot parking (`23:30–05:30 IST`). */
+export function depotScheduleAt(
+  istSecOfDay: number,
+  lineTrainIndex: number,
+  lineTrainCount: number,
+): { mode: ServiceMode; depotProgress: number } {
+  if (istSecOfDay >= CURFEW_START_S || istSecOfDay < CURFEW_END_S) {
+    return { mode: "depot", depotProgress: 1 };
+  }
+  const idxNorm = lineTrainCount > 1 ? lineTrainIndex / (lineTrainCount - 1) : 0;
+  // Staggered morning departure out of depot from 05:30 to ~05:37 IST.
+  const launchEnd = CURFEW_END_S + 45 + idxNorm * 360;
+  const launchStart = launchEnd - 45;
+  if (istSecOfDay < launchStart) return { mode: "depot", depotProgress: 1 };
+  if (istSecOfDay < launchEnd) return { mode: "pullout", depotProgress: 1 - (istSecOfDay - launchStart) / 45 };
+
+  // Staggered night pull-in between ~23:24:35 and 23:30:00 IST.
+  const parkStart = CURFEW_START_S - 45 - (1 - idxNorm) * 280;
+  const parkEnd = parkStart + 45;
+  if (istSecOfDay >= parkEnd) return { mode: "depot", depotProgress: 1 };
+  if (istSecOfDay >= parkStart) return { mode: "stabling", depotProgress: (istSecOfDay - parkStart) / 45 };
+
+  return { mode: "revenue", depotProgress: 0 };
 }
 
 const LINE_CODE: Record<string, string> = {
@@ -63,7 +97,12 @@ const LINE_CODE: Record<string, string> = {
   meerut_metro: "MM",
 };
 
-export function buildService(routes: RoutesFC, cfg = TRAIN) {
+export function buildService(
+  routes: RoutesFC,
+  cfg = TRAIN,
+  options?: { nightCurfew?: boolean },
+) {
+  const nightCurfew = options?.nightCurfew ?? false;
   const simRoutes: SimRoute[] = routes.features.map((f) => {
     const p = f.properties;
     const maxSpeedKmh = trainSpeedProfile(
@@ -130,6 +169,7 @@ export function buildService(routes: RoutesFC, cfg = TRAIN) {
         id: `${LINE_CODE[r.lineId] ?? r.lineId.slice(0, 2).toUpperCase()}-${String(n).padStart(2, "0")}`,
         routeId: r.routeId,
         lineId: r.lineId,
+        lineIndex: n - 1,
         offsetS: (k * r.cycleS) / count,
       });
     }
@@ -159,6 +199,24 @@ export function buildService(routes: RoutesFC, cfg = TRAIN) {
       leg.fromKm + (Math.sign(leg.toKm - leg.fromKm) * motion.distanceM) / 1000;
     const last = r.stationIds.length - 1;
     const total = r.stopKm[last] || 1;
+    const sched = nightCurfew
+      ? depotScheduleAt(istSecondsOfDay(timeS), train.lineIndex, perLine.get(train.lineId) ?? 1)
+      : { mode: "revenue" as const, depotProgress: 0 };
+    if (sched.mode === "depot") {
+      return {
+        held: isTrainHeld(controls[train.id]),
+        train,
+        km: 0,
+        dir: 1,
+        atStationId: null,
+        nextStationId: r.stationIds[0],
+        terminusId: r.stationIds[last],
+        progress: 0,
+        speedKmh: 0,
+        serviceMode: "depot",
+        depotProgress: 1,
+      };
+    }
     return {
       held: isTrainHeld(controls[train.id]),
       train,
@@ -169,6 +227,8 @@ export function buildService(routes: RoutesFC, cfg = TRAIN) {
       terminusId: r.stationIds[leg.dir === 1 ? last : 0],
       progress: leg.dir === 1 ? km / total : 1 - km / total,
       speedKmh: isTrainHeld(controls[train.id]) ? 0 : motion.speedKmh,
+      serviceMode: sched.mode,
+      depotProgress: sched.depotProgress,
     };
   }
 
@@ -178,6 +238,10 @@ export function buildService(routes: RoutesFC, cfg = TRAIN) {
     timeS: number,
     controls: TrainControls = {},
   ) {
+    if (nightCurfew) {
+      const ist = istSecondsOfDay(timeS);
+      if (ist >= CURFEW_START_S || ist < CURFEW_END_S) return [];
+    }
     const out: {
       lineId: string;
       routeId: string;
@@ -193,8 +257,14 @@ export function buildService(routes: RoutesFC, cfg = TRAIN) {
         let best: (typeof out)[number] | null = null;
         for (const leg of arrivals.filter((l) => l.dir === dir))
           for (const t of trains.filter((x) => x.routeId === r.routeId)) {
-            // A held train has no known departure time. Never advertise it as an upcoming arrival.
+            // A held or depot-stabled train has no active mainline arrival ETA.
             if (isTrainHeld(controls[t.id])) continue;
+            if (
+              nightCurfew &&
+              depotScheduleAt(istSecondsOfDay(timeS), t.lineIndex, perLine.get(t.lineId) ?? 1).mode === "depot"
+            ) {
+              continue;
+            }
             const time = trainTime(timeS, controls[t.id]);
             const phase =
               (((time + t.offsetS) % r.cycleS) + r.cycleS) % r.cycleS;

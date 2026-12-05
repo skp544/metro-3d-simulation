@@ -10,6 +10,8 @@ import { groundVisible, simSeconds, useMapStore, viewHandoff } from "../../store
 import { metresPerPixelAtDistance, zoomForMetresPerPixel, type Projection } from "../../utils/projection";
 import type { Service } from "../../utils/trainSim";
 import { frameSimSeconds } from "../../utils/simulationClock";
+import { atmosphereAtIst } from "../../utils/daylight";
+import type { DepotLayout } from "./depots";
 import { pointAt, type RoutePath3D, type StationPoint3D } from "./geometry";
 
 export type View3D = { target: THREE.Vector3; position: THREE.Vector3 };
@@ -20,7 +22,7 @@ const FOLLOW_DISTANCE_M = 420; // a 6-car train (~130 m) fills a good part of th
 const PAN_BREAK_M = 3; // the user moved the target this far off the train: they panned, so stop following
 const ZERO = new THREE.Vector3();
 
-export function CameraRig({ projection, hub, network, service, paths }: { projection: Projection; hub: View3D; network: View3D; service: Service; paths: RoutePath3D[] }) {
+export function CameraRig({ projection, hub, network, service, paths, depots = [] }: { projection: Projection; hub: View3D; network: View3D; service: Service; paths: RoutePath3D[]; depots?: DepotLayout[] }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
@@ -33,6 +35,7 @@ export function CameraRig({ projection, hub, network, service, paths }: { projec
   const lastFollow = useRef<THREE.Vector3 | null>(null);
   const lastReport = useRef(0);
   const pathById = useMemo(() => new Map(paths.map((p) => [p.routeId, p])), [paths]);
+  const depotByLine = useMemo(() => new Map(depots.map((d) => [d.lineId, d])), [depots]);
   const trainById = useMemo(() => new Map(service.trains.map((t) => [t.id, t])), [service]);
 
   /** Where a simulated train is now (null if unknown or its line is hidden). */
@@ -41,7 +44,13 @@ export function CameraRig({ projection, hub, network, service, paths }: { projec
     const train = trainById.get(trainId);
     const path = train && pathById.get(train.routeId);
     if (!train || !path || s.hiddenLines.includes(train.lineId)) return null;
-    return new THREE.Vector3(...pointAt(path.points, path.km, service.stateAt(train, timeS ?? simSeconds(s), s.trainControls).km).position);
+    const state = service.stateAt(train, timeS ?? simSeconds(s), s.trainControls);
+    const p = new THREE.Vector3(...pointAt(path.points, path.km, state.km).position);
+    const depot = depotByLine.get(train.lineId);
+    const bay = depot && depot.bays.length ? depot.bays[train.lineIndex % depot.bays.length] : null;
+    const dp = state.depotProgress ?? 0;
+    if (bay && dp > 0) p.lerp(new THREE.Vector3(...bay.parkCenter), dp);
+    return p;
   };
   const flyTo = (to: View3D, anchor: THREE.Vector3 | null = null) => {
     if (!controls) return;
@@ -139,39 +148,60 @@ export function CameraRig({ projection, hub, network, service, paths }: { projec
   return null;
 }
 
-/** Warm directional sun with soft shadows, re-centred on the view target so shadows stay sharp anywhere. */
+/** Time-of-day sun arc + winter sky/bounce fill, re-centred on the view target so shadows stay sharp anywhere. */
 export function Sun() {
   const light = useRef<THREE.DirectionalLight>(null);
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
   const scene = useThree((s) => s.scene);
   useEffect(() => {
     const target = light.current!.target;
     scene.add(target);
     return () => void scene.remove(target);
   }, [scene]);
-  useFrame(({ controls }) => {
+  useFrame(({ controls, clock }) => {
     const t = (controls as unknown as Controls | null)?.target;
+    const s = useMapStore.getState();
+    const atm = atmosphereAtIst(frameSimSeconds(s, clock));
+    if (ambient.current) {
+      ambient.current.color.copy(atm.ambientColor);
+      ambient.current.intensity = atm.ambientIntensity;
+    }
+    if (hemi.current) {
+      hemi.current.color.copy(atm.hemiSky);
+      hemi.current.groundColor.copy(atm.hemiGround);
+      hemi.current.intensity = atm.hemiIntensity;
+    }
     if (!t || !light.current) return;
-    light.current.position.set(t.x - 450, 750, t.z + 350);
+    const [dx, dy, dz] = atm.sunDirection;
+    const dist = 920;
+    light.current.position.set(t.x + dx * dist, Math.max(180, dy * dist), t.z + dz * dist);
+    light.current.color.copy(atm.sunColor);
+    light.current.intensity = atm.sunIntensity;
     light.current.target.position.set(t.x, 0, t.z);
     light.current.target.updateMatrixWorld();
   });
   return (
-    <directionalLight
-      ref={light}
-      color={PALETTE.sun}
-      intensity={1.5}
-      castShadow
-      shadow-mapSize={[SHADOW.mapSize, SHADOW.mapSize]}
-      shadow-camera-left={-SHADOW.size}
-      shadow-camera-right={SHADOW.size}
-      shadow-camera-top={SHADOW.size}
-      shadow-camera-bottom={-SHADOW.size}
-      shadow-camera-near={10}
-      shadow-camera-far={2500}
-      // Generous bias: the flat-shaded, double-sided low-poly walls otherwise self-shadow in stripes.
-      shadow-bias={-0.0015}
-      shadow-normalBias={2}
-    />
+    <>
+      <ambientLight ref={ambient} intensity={0.38} color={PALETTE.sky} />
+      <hemisphereLight ref={hemi} args={[PALETTE.sky, PALETTE.bounce, 1.05]} />
+      <directionalLight
+        ref={light}
+        color={PALETTE.sun}
+        intensity={1.5}
+        castShadow
+        shadow-mapSize={[SHADOW.mapSize, SHADOW.mapSize]}
+        shadow-camera-left={-SHADOW.size}
+        shadow-camera-right={SHADOW.size}
+        shadow-camera-top={SHADOW.size}
+        shadow-camera-bottom={-SHADOW.size}
+        shadow-camera-near={10}
+        shadow-camera-far={2500}
+        // Generous bias: the flat-shaded, double-sided low-poly walls otherwise self-shadow in stripes.
+        shadow-bias={-0.0015}
+        shadow-normalBias={2}
+      />
+    </>
   );
 }
 

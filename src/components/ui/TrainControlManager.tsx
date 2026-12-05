@@ -65,11 +65,16 @@ export function TrainControlManager({ network, service, onFollow }: { network: N
                   <span className="truncate text-slate-500">{lines.get(s.train.lineId)?.name}</span>
                 </div>
                 <p className="truncate text-[11px] text-slate-600" title={`Towards ${names.get(s.terminusId)}`}>→ {names.get(s.terminusId)}</p>
-                <p className="truncate text-[11px] text-slate-500">{s.atStationId ? "At" : "Next"} {names.get(s.nextStationId)}{hiddenLines.includes(s.train.lineId) ? " · hidden on map" : ""}</p>
+                <p className="truncate text-[11px] text-slate-500">
+                  {s.serviceMode === "depot"
+                    ? "Stabled at line depot (23:30–05:30)"
+                    : `${s.atStationId ? "At" : "Next"} ${names.get(s.nextStationId)}`}
+                  {hiddenLines.includes(s.train.lineId) ? " · hidden on map" : ""}
+                </p>
               </div>
               <div className="w-20 text-right text-[11px]">
-                <span className={`block font-medium ${s.held ? "text-amber-700" : "text-emerald-700"}`} data-train-status>
-                  {s.held ? "Stopped" : !playing ? "Paused" : s.atStationId ? "At station" : "Running"}
+                <span className={`block font-medium ${s.held ? "text-amber-700" : s.serviceMode === "depot" ? "text-slate-600" : "text-emerald-700"}`} data-train-status>
+                  {s.held ? "Stopped" : !playing ? "Paused" : s.serviceMode === "depot" ? "In depot" : s.atStationId ? "At station" : "Running"}
                 </span>
                 <span className="text-slate-500 tabular-nums">{playing ? Math.round(s.speedKmh) : 0} km/h</span>
               </div>

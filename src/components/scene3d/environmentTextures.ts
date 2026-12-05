@@ -14,6 +14,16 @@ export function facadeTexture(){
   const texture=new THREE.CanvasTexture(canvas);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
   return texture;
 }
+/** Matching night-time warm window emissive map: black outside panes so only lit windows glow at dusk/night. */
+export function facadeEmissiveTexture(){
+  const canvas=document.createElement("canvas");canvas.width=128;canvas.height=128;
+  const c=canvas.getContext("2d")!;
+  c.fillStyle="#000000";c.fillRect(0,0,128,128);
+  const g=c.createLinearGradient(0,28,0,94);g.addColorStop(0,"#ffe3a8");g.addColorStop(0.6,"#f2b966");g.addColorStop(1,"#b87c38");
+  c.fillStyle=g;c.fillRect(35,30,26,62);c.fillRect(67,30,26,62);
+  const texture=new THREE.CanvasTexture(canvas);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
+  return texture;
+}
 export function waterTexture(){
   const canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;const c=canvas.getContext("2d")!;
   c.fillStyle="#e4eeee";c.fillRect(0,0,256,256);

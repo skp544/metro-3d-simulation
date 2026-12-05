@@ -6,6 +6,7 @@ import { STRUCTURE, TRAIN } from "../../constants/scene";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
 import { frameSimSeconds } from "../../utils/simulationClock";
 import type { Service, TrainState } from "../../utils/trainSim";
+import { depotCarPose, type DepotLayout } from "./depots";
 import { pointAt, type Scene3DData } from "./geometry";
 import {
   carCapacity,
@@ -31,14 +32,17 @@ export function Trains({
   colors,
   stationNames,
   near,
+  depots = [],
 }: {
   scene: Scene3DData;
   service: Service;
   colors: Map<string, string>;
   stationNames: Map<string, string>;
   near: boolean;
+  depots?: DepotLayout[];
 }) {
   const models = useGLTF(FLEET_MODEL_URLS);
+  const depotByLine = useMemo(() => new Map(depots.map((d) => [d.lineId, d])), [depots]);
   const lines = useMemo(() => [...colors.keys()], [colors]);
   const paths = useMemo(
     () => new Map(scene.paths.map((p) => [p.routeId, p])),
@@ -60,8 +64,9 @@ export function Trains({
             fleet.id === "dmrc" ? { accent: colors.get(lineId)! } : undefined;
           const material = new THREE.MeshStandardMaterial({
             vertexColors: true,
-            roughness: 0.55,
-            metalness: 0.2,
+            roughness: 0.42,
+            metalness: 0.35,
+            envMapIntensity: 0.9,
           });
           return [
             lineId,
@@ -124,9 +129,15 @@ export function Trains({
       const path = paths.get(train.routeId);
       if (!path) continue;
       const state = service.stateAt(train, t, s.trainControls);
+      const depot = depotByLine.get(train.lineId);
+      const bay = depot && depot.bays.length ? depot.bays[train.lineIndex % depot.bays.length] : null;
+      const dp = state.depotProgress ?? 0;
       const head = pointAt(path.points, path.km, state.km);
       const position = new THREE.Vector3(...head.position);
-      const visible = position.y > UNDERGROUND_Y || !groundVisible(s);
+      if (bay && dp > 0) {
+        position.lerp(new THREE.Vector3(...bay.parkCenter), dp);
+      }
+      const visible = dp > 0 || position.y > UNDERGROUND_Y || !groundVisible(s);
       live.current.set(train.id, { position, state, visible });
       if (visible) {
         dotPositions.set([position.x, position.y + 6, position.z], 3 * dot);
@@ -147,9 +158,10 @@ export function Trains({
         // The simulated position is the formation's middle; each fleet has its own car count/length.
         const off = carOffset(fleet, j);
         const carKm = Math.min(end, Math.max(0, state.km + (state.dir * off) / 1000));
-        const pose = carPose(path, carKm, state.dir, TRAIN.trackOffset, fleet.carLength * 0.32);
-        // Cull per car, not the whole train at its midpoint, at tunnel portals.
-        if (groundVisible(s) && pose.position[1] < UNDERGROUND_Y) continue;
+        const mainlinePose = carPose(path, carKm, state.dir, TRAIN.trackOffset, fleet.carLength * 0.32);
+        const pose = bay && dp > 0 ? depotCarPose(bay, off, dp, mainlinePose) : mainlinePose;
+        // Cull per car (unless stabled inside a depot bay) at tunnel portals.
+        if (dp === 0 && groundVisible(s) && pose.position[1] < UNDERGROUND_Y) continue;
         const type = fleet.formation[j];
         const isRearCab = j === fleet.formation.length - 1;
         const yaw = pose.yaw + (isRearCab ? Math.PI : 0);
@@ -261,7 +273,9 @@ function TrainLabels({
       const near_ = [...live.current]
         .filter(
           ([, v]) =>
-            v.visible && v.position.distanceTo(target) < TRAIN.labelRadiusM,
+            v.visible &&
+            v.state.serviceMode !== "depot" &&
+            v.position.distanceTo(target) < TRAIN.labelRadiusM,
         )
         .sort(
           (a, b) =>

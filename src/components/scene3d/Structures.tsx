@@ -1,14 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { PALETTE, STRUCTURE } from "../../constants/scene";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
+import { atmosphereAtIst } from "../../utils/daylight";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import {
   buildStructures,
   ohePortalMatrices,
   sleeperMatrices,
   stationDetailParts,
 } from "./buildStructures";
+import { buildDepotMeshes, type DepotLayout } from "./depots";
 import type { Scene3DData } from "./geometry";
 
 /**
@@ -24,10 +27,12 @@ export function Structures({
   scene,
   colors,
   near,
+  depots = [],
 }: {
   scene: Scene3DData;
   colors: Map<string, string>;
   near: boolean;
+  depots?: DepotLayout[];
 }) {
   const hiddenLines = useMapStore((s) => s.hiddenLines);
   const hiddenTrackTypes = useMapStore((s) => s.hiddenTrackTypes);
@@ -51,6 +56,18 @@ export function Structures({
       hiddenStationTypes,
       showStations,
     ],
+  );
+  const depotMeshes = useMemo(
+    () => buildDepotMeshes(depots, colors, hiddenLines),
+    [depots, colors, hiddenLines],
+  );
+  useEffect(
+    () => () => {
+      depotMeshes.ballast?.dispose();
+      depotMeshes.rails?.dispose();
+      depotMeshes.oheWires?.dispose();
+    },
+    [depotMeshes],
   );
   const pick = (ids: string[]) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -120,6 +137,58 @@ export function Structures({
           onClick={pick(built.belowStationIds)}
         />
       )}
+      <DepotYard structures={depotMeshes} near={near} />
+    </>
+  );
+}
+
+function DepotYard({
+  structures,
+  near,
+}: {
+  structures: ReturnType<typeof buildDepotMeshes>;
+  near: boolean;
+}) {
+  const floodMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#ffe7ad", transparent: true, opacity: 0 }),
+    [],
+  );
+  const floodMatRef = useRef(floodMat);
+  const floodRef = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => () => floodMat.dispose(), [floodMat]);
+  useLayoutEffect(() => {
+    const mesh = floodRef.current;
+    if (!mesh) return;
+    structures.floodBulbs.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [structures.floodBulbs]);
+  useFrame(({ clock }) => {
+    const s = useMapStore.getState();
+    const night = atmosphereAtIst(frameSimSeconds(s, clock)).nightFactor;
+    floodMatRef.current.opacity = Math.min(1, night * 1.15);
+    if (floodRef.current) floodRef.current.visible = night > 0.08;
+  });
+
+  return (
+    <>
+      <Instances matrices={structures.aprons} color="#8e8a82" />
+      <Instances matrices={structures.shedWalls} color="#ccd1d6" />
+      <Instances matrices={structures.shedRoofs} color="#9fa7af" />
+      <Instances matrices={structures.shedFascias} colors={structures.fasciaColors} color="#ffffff" />
+      <Instances matrices={structures.floodPoles} color="#6b7280" />
+      {structures.floodBulbs.length > 0 && (
+        <instancedMesh
+          key={structures.floodBulbs.length}
+          ref={floodRef}
+          args={[undefined, floodMat, structures.floodBulbs.length]}
+        >
+          <boxGeometry />
+        </instancedMesh>
+      )}
+      <Swept geometry={structures.ballast} color={PALETTE.ballast} shadow={false} />
+      {near && <Swept geometry={structures.rails} color={PALETTE.rail} shadow={false} />}
+      {near && <Swept geometry={structures.oheWires} color={PALETTE.oheWire} shadow={false} />}
     </>
   );
 }

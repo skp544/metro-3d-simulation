@@ -1,6 +1,7 @@
 // UI state shared by the 2D map, the 3D scene and the panels.
 import { create } from "zustand";
 import type { InfraType, StationType } from "../data/types";
+import { unixForIstTime } from "../utils/daylight";
 import { controlTrains, type TrainControls } from "../utils/trainControl";
 import type { UndergroundMode } from "../utils/underground";
 import { simSeconds } from "../utils/simulationClock";
@@ -87,6 +88,7 @@ interface MapState {
   setLabels: (mode: LabelMode) => void;
   cameraDo: (command: CameraCommand) => void;
   setSpeed: (speed: Speed) => void;
+  setSimUnixTime: (unixSeconds: number) => void;
   togglePlay: () => void;
 }
 
@@ -99,6 +101,12 @@ const routeParam = (new URLSearchParams(location.search).get("route") ?? "")
 const undergroundParam = new URLSearchParams(location.search).get(
   "underground",
 );
+const istParamMatch = (new URLSearchParams(location.search).get("ist") ?? "").match(
+  /^(\d{1,2}):(\d{2})$/,
+);
+const initialSimUnix = istParamMatch
+  ? unixForIstTime(Date.now() / 1000, Number(istParamMatch[1]) % 24, Number(istParamMatch[2]) % 60)
+  : Date.now() / 1000;
 
 // Keep follow command keys monotonic even after stopping, so useCommand does not discard a new follow.
 let followKey = 0;
@@ -138,8 +146,8 @@ export const useMapStore = create<MapState>((set, get) => ({
   routeTo: routeParam[1] ?? null,
   playing: true,
   speed: 1,
-  // The simulation starts at the real current time; trains follow a nominal simulated pattern.
-  clock: { simAtBase: Date.now() / 1000, realAtBase: performance.now() },
+  // The simulation starts at the real current time (or ?ist=HH:MM); trains follow a nominal simulated pattern.
+  clock: { simAtBase: initialSimUnix, realAtBase: performance.now() },
   toggleLine: (id) => set((s) => ({ hiddenLines: toggle(s.hiddenLines, id) })),
   setAllLines: (hidden) => set({ hiddenLines: hidden }),
   toggleTrackType: (t) =>
@@ -177,6 +185,10 @@ export const useMapStore = create<MapState>((set, get) => ({
     set({
       speed,
       clock: { simAtBase: simSeconds(get()), realAtBase: performance.now() },
+    }),
+  setSimUnixTime: (unixSeconds) =>
+    set({
+      clock: { simAtBase: unixSeconds, realAtBase: performance.now() },
     }),
   togglePlay: () =>
     set((s) => ({

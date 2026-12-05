@@ -8,7 +8,9 @@ import type { CityManifest, CityTile, EnvironmentContext } from "../../data/city
 import type { Projection } from "../../utils/projection";
 import { landmarkExclusions } from "./buildCity";
 import { disposeCity, unpackCity, type BuiltCity, type CityBuildRequest, type CityBuildResponse } from "./cityGeometryTransfer";
-import { facadeTexture, waterTexture } from "./environmentTextures";
+import { facadeEmissiveTexture, facadeTexture, waterTexture } from "./environmentTextures";
+import { atmosphereAtIst } from "../../utils/daylight";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import { citySelectionKey, selectCityTiles } from "../../utils/cityTiles";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
 import { UrbanLife } from "./UrbanLife";
@@ -34,7 +36,20 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
   const last=useRef({time:0,key:""});
   const viewTarget=useRef(new THREE.Vector3());
   const showGround=useMapStore(groundVisible),showWater=useMapStore(s=>s.showWater);
-  const [facade,water]=useMemo(()=>[facadeTexture(),waterTexture()],[]);
+  const [facade, facadeGlow, water] = useMemo(() => [facadeTexture(), facadeEmissiveTexture(), waterTexture()], []);
+  const wallMaterial = useMemo(
+    () =>
+      new THREE.MeshLambertMaterial({
+        map: facade,
+        emissiveMap: facadeGlow,
+        emissive: new THREE.Color("#ffd085"),
+        emissiveIntensity: 0,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      }),
+    [facade, facadeGlow],
+  );
+  const wallMatRef = useRef(wallMaterial);
   const waterMap=useRef(water);
   const exclusions=useMemo(()=>landmarkExclusions(landmarks),[landmarks]);
   useEffect(()=>{
@@ -55,8 +70,10 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
     loadEnvironment().then(e=>{if(active)setEnvironment(e);},(e:Error)=>{if(active)onStatus(`Surroundings unavailable: ${e.message}`);});
     return ()=>{active=false;};
   }, [onStatus]);
-  useEffect(()=>()=>{facade.dispose();water.dispose();},[facade,water]);
-  useFrame(({camera,controls})=>{
+  useEffect(()=>()=>{facade.dispose();facadeGlow.dispose();water.dispose();wallMaterial.dispose();},[facade,facadeGlow,water,wallMaterial]);
+  useFrame(({camera,controls,clock})=>{
+    const s=useMapStore.getState();
+    wallMatRef.current.emissiveIntensity=atmosphereAtIst(frameSimSeconds(s,clock)).nightFactor*0.65;
     waterMap.current.offset.x=(performance.now()*.000009)%1;waterMap.current.offset.y=(performance.now()*.000003)%1;
     if(!environment||performance.now()-last.current.time<600)return;
     last.current.time=performance.now();const t=(controls as unknown as {target?:THREE.Vector3})?.target;if(!t)return;viewTarget.current.copy(t);
@@ -97,9 +114,7 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
             </mesh>
           )}
           {c.walls && (
-            <mesh geometry={c.walls} castShadow receiveShadow>
-              <meshLambertMaterial map={facade} vertexColors side={THREE.DoubleSide} />
-            </mesh>
+            <mesh geometry={c.walls} material={wallMaterial} castShadow receiveShadow />
           )}
           {c.roofs&&<mesh geometry={c.roofs} castShadow receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         </group>
