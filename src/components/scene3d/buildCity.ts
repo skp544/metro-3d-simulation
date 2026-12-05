@@ -133,8 +133,12 @@ export function buildCity(city:City,projection:Projection,exclusions:{footprint:
   for(const f of context?.water.features??[]){
     for(const poly of areaPolygons(f.geometry)){
       const rings=poly.map(r=>r.map(project)),ch=chunk(rings[0][0]);
-      surface(ch.water,rings,.12,color(f.properties.kind==="river"?"#4d8997":"#5c969b"));
-      for(const ring of rings)ribbon(ch.banks,ring.map(([x,z])=>[x,.105,z] as V3),2.4,color("#c4ba99"));
+      surface(ch.water,rings,.12,color(f.properties.kind==="river"?"#488696":"#569399"));
+      for(const ring of rings){
+        // Stepped shoreline: wet sandy silt near water + grassy/earthen outer embankment berm.
+        ribbon(ch.banks,ring.map(([x,z])=>[x,.105,z] as V3),4.6,color("#c8be9b"));
+        ribbon(ch.banks,ring.map(([x,z])=>[x,.085,z] as V3),10.5,color("#939c79"));
+      }
     }
   }
   const trees:THREE.Matrix4[][]=[[],[],[],[]];

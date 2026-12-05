@@ -10,7 +10,7 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 | 1 | **Sky gradient + subtle environment reflections & fill light** | `Done` | `SceneAtmosphere.tsx`, `MetroScene.tsx`, `Trains.tsx` | `oxlint` (0/0), `vite build`, 17 scene3d tests pass, verified `app-sky-blue-train.png` & `app-sky-low.png` |
 | 2 | **Time-of-day IST lighting & light winter mist** | `Done` | `daylight.ts`, `SceneAtmosphere.tsx`, `SceneRig.tsx`, `City.tsx`, `UrbanLife.tsx`, `environmentTextures.ts`, `TopBar.tsx`, `useMapStore.ts` | `daylight.test.ts`, `tsc -b`, `oxlint` (0/0), verified `dawn-low.png`, `dusk-low.png`, `night-low.png` |
 | 3 | **Night-duty Metro Depots (`23:30–05:30` IST stabling)** | `Done` | `depots.ts`, `depots.test.ts`, `trainSim.ts`, `Structures.tsx`, `Trains.tsx`, `SceneRig.tsx`, `KpiCards.tsx`, `FollowCard.tsx`, `TrainControlManager.tsx`, `StationPanel.tsx`, `MapPage.tsx` | `depots.test.ts` + `trainSim.test.ts` curfew test pass, verified `depot-low.png` |
-| 4 | **Yamuna & canal surface detail** | `Planned` | Normal-mapped water ripples, specular highlights, embankments/bridges in `City.tsx`, `environmentTextures.ts` | — |
+| 4 | **Yamuna & canal surface detail** | `Done` | `environmentTextures.ts`, `buildCity.ts`, `City.tsx` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildCity.test.ts` (5/5), verified `yamuna-day.png` & `yamuna-bank-dusk.png` |
 | 5 | **Smooth viaduct/rail curve geometry** | `Planned` | Fillet/subdivide sharp OSM polyline bends in `geometry.ts` so viaducts, rails, and OHE wires curve smoothly | — |
 | 6 | **Tunnel portals & ramp headwalls** | `Planned` | Retaining U-trough walls and portal headwalls at ground transitions (`buildStructures.ts`) | — |
 | 7 | **Station door animation & glowing train lights** | `Planned` | Open/animated doors when stopped at stations (`atStationId`) + emissive headlights/destination boards (`Trains.tsx`) | — |
@@ -39,5 +39,7 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 - Added `src/components/scene3d/depots.ts` deriving one nominal stabling yard per line off an outer route terminus (`Scene3DData.paths` without modifying generated station/route geojson), with parallel ballast/rail/OHE bays, inspection shed with line-coloured fascia, and dusk/night floodlights (`Structures.tsx`).
 - Extended `src/utils/trainSim.ts` with opt-in `nightCurfew: true` schedule (`depotScheduleAt`, enabled in `MapPage.tsx`): trains park cleanly in stabling bays from `23:30` to `05:30 IST` (`Trains.tsx` + `SceneRig.tsx`), pull out in staggered waves (`05:30–05:38 IST`), pull in (`23:24–23:30 IST`), and report accurate status across `KpiCards.tsx`, `FollowCard.tsx`, `TrainControlManager.tsx`, and `StationPanel.tsx`.
 
-### 4. Yamuna & Canal Surface Detail *(Planned)*
-- Enhance `waterTexture()` / `City.tsx` water material with procedural normal-map ripples, stronger sun specular reflections, and cleaner river/canal shoreline banks.
+### 4. Yamuna & Canal Surface Detail *(Done)*
+- Added `waterNormalTexture()` (`256×256` tileable tangent-space normal map with multi-harmonic wave slopes) and upgraded `waterTexture()` in `environmentTextures.ts`.
+- Switched `City.tsx` water meshes to a shared animated `MeshStandardMaterial` (`roughness: 0.16`, `metalness: 0.42`, `envMapIntensity: 1.35`) with counter-drifting `map`/`normalMap` offsets and subtle time-of-day horizon color reflections.
+- Expanded `buildCity.ts` shoreline banks (`c.banks`) into a two-tier sandy shoal (`4.6 m`, `#c8be9b`) and turf/earth embankment berm (`10.5 m`, `#939c79`).
