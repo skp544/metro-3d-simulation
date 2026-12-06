@@ -7,9 +7,11 @@ import { atmosphereAtIst } from "../../utils/daylight";
 import { frameSimSeconds } from "../../utils/simulationClock";
 import {
   buildStructures,
+  commuterTransforms,
   ohePortalMatrices,
   sleeperMatrices,
   stationDetailParts,
+  stationPsdAndSignParts,
 } from "./buildStructures";
 import { buildDepotMeshes, type DepotLayout } from "./depots";
 import type { Scene3DData } from "./geometry";
@@ -131,7 +133,13 @@ export function Structures({
           onClick={pick(p.ids)}
         />
       ))}
-      {near && <StationDetails stations={built.circulationStations} />}
+      {near && (
+        <StationDetails
+          circulationStations={built.circulationStations}
+          aboveStations={built.aboveStations}
+          colors={colors}
+        />
+      )}
       {!showGround && (
         <Instances
           matrices={built.belowStations}
@@ -196,20 +204,73 @@ function DepotYard({
   );
 }
 
-function StationDetails({ stations }: { stations: Scene3DData["stations"] }) {
+function commuterGeometry(): THREE.BufferGeometry {
+  const parts: { box: [number, number, number]; pos: [number, number, number]; color: [number, number, number] }[] = [
+    // Legs
+    { box: [0.22, 0.78, 0.34], pos: [0, 0.39, 0], color: [0.22, 0.26, 0.33] },
+    // Shirt torso (kept near white so instanceColor sets outfit palette cleanly)
+    { box: [0.28, 0.62, 0.44], pos: [0, 1.09, 0], color: [1, 1, 1] },
+    // Head
+    { box: [0.22, 0.24, 0.22], pos: [0, 1.54, 0], color: [0.85, 0.66, 0.51] },
+  ];
+  const pos: number[] = [];
+  const col: number[] = [];
+  for (const { box, pos: offset, color } of parts) {
+    const b = new THREE.BoxGeometry(...box).toNonIndexed();
+    b.translate(...offset);
+    const attr = b.getAttribute("position");
+    for (let i = 0; i < attr.count; i++) {
+      pos.push(attr.getX(i), attr.getY(i), attr.getZ(i));
+      col.push(...color);
+    }
+    b.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function StationDetails({
+  circulationStations,
+  aboveStations,
+  colors,
+}: {
+  circulationStations: Scene3DData["stations"];
+  aboveStations: Scene3DData["stations"];
+  colors: Map<string, string>;
+}) {
   const [nearby, setNearby] = useState<Scene3DData["stations"]>([]);
-  const last = useRef({ time: 0, key: "" });
-  useFrame(({ camera, controls }) => {
+  const [nearbyAbove, setNearbyAbove] = useState<Scene3DData["stations"]>([]);
+  const [crowdScale, setCrowdScale] = useState(1);
+  const last = useRef({ time: 0, key: "", crowd: 1 });
+  const peopleGeo = useMemo(() => commuterGeometry(), []);
+  useEffect(() => () => peopleGeo.dispose(), [peopleGeo]);
+
+  useFrame(({ camera, controls, clock }) => {
     if (performance.now() - last.current.time < 300) return;
     last.current.time = performance.now();
+    const s = useMapStore.getState();
+    const atm = atmosphereAtIst(frameSimSeconds(s, clock));
+    // Closed stations (23:30–05:30 IST) clear platform crowds.
+    const nextCrowd =
+      atm.istSeconds >= 23.5 * 3600 || atm.istSeconds < 5.5 * 3600
+        ? 0
+        : atm.nightFactor > 0.5
+          ? 0.35
+          : 1;
+    if (nextCrowd !== last.current.crowd) {
+      last.current.crowd = nextCrowd;
+      setCrowdScale(nextCrowd);
+    }
     const target = (controls as unknown as { target?: THREE.Vector3 })?.target;
-    const next =
+    const pickNear = (pool: Scene3DData["stations"]) =>
       target && camera.position.distanceTo(target) < 1400
-        ? stations
+        ? pool
             .filter(
-              (s) =>
-                Math.hypot(s.position[0] - target.x, s.position[2] - target.z) <
-                700,
+              (st) =>
+                Math.hypot(st.position[0] - target.x, st.position[2] - target.z) < 700,
             )
             .sort(
               (a, b) =>
@@ -218,25 +279,62 @@ function StationDetails({ stations }: { stations: Scene3DData["stations"] }) {
             )
             .slice(0, 6)
         : [];
-    const key = next.map((s) => `${s.stationId}:${s.lineId}`).join();
+    const nextCirc = pickNear(circulationStations);
+    const nextAbv = pickNear(aboveStations);
+    const key = `${nextCirc.map((x) => `${x.stationId}:${x.lineId}`).join()}|${nextAbv.map((x) => `${x.stationId}:${x.lineId}`).join()}`;
     if (key !== last.current.key) {
       last.current.key = key;
-      setNearby(next);
+      setNearby(nextCirc);
+      setNearbyAbove(nextAbv);
     }
   });
   // Filters can change without a camera move. Never retain details for a hidden platform.
   const parts = useMemo(
-    () => stationDetailParts(nearby.filter((s) => stations.includes(s))),
-    [nearby, stations],
+    () => stationDetailParts(nearby.filter((s) => circulationStations.includes(s))),
+    [nearby, circulationStations],
   );
-  return parts.map((p) => (
-    <Instances
-      key={p.key}
-      matrices={p.matrices}
-      color={p.color}
-      opacity={p.opacity}
-    />
-  ));
+  const furniture = useMemo(
+    () => stationPsdAndSignParts(nearbyAbove.filter((s) => aboveStations.includes(s)), colors),
+    [nearbyAbove, aboveStations, colors],
+  );
+  const people = useMemo(
+    () => commuterTransforms(nearbyAbove.filter((s) => aboveStations.includes(s)), crowdScale),
+    [nearbyAbove, aboveStations, crowdScale],
+  );
+  const peopleRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = peopleRef.current;
+    if (!mesh) return;
+    people.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    people.colors.forEach((c, i) => mesh.setColorAt(i, c));
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [people]);
+
+  return (
+    <>
+      {[...parts, ...furniture].map((p) => (
+        <Instances
+          key={p.key}
+          matrices={p.matrices}
+          colors={p.colors}
+          color={p.color}
+          opacity={p.opacity}
+        />
+      ))}
+      {people.matrices.length > 0 && (
+        <instancedMesh
+          key={people.matrices.length}
+          ref={peopleRef}
+          args={[peopleGeo, undefined, people.matrices.length]}
+          castShadow
+        >
+          <meshLambertMaterial vertexColors />
+        </instancedMesh>
+      )}
+    </>
+  );
 }
 
 const SLEEPER_CAPACITY = 40_000;

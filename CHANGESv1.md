@@ -15,8 +15,8 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 | 6 | **Tunnel portals & ramp headwalls** | `Done` | `buildStructures.ts`, `Structures.tsx`, `buildStructures.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildStructures.test.ts` (11/11), `geometry.test.ts` (6/6), verified `portal-blue.png` |
 | 7 | **Station door animation & glowing train lights** | `Done` | `trainSim.ts`, `Trains.tsx`, `trainSim.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `trainSim.test.ts` (6/6), verified `station-doors-night.png` |
 | 8 | **Custom Blender models for Aqua & Meerut Metro** | `Done` | `model-aqua-and-meerut.py`, `public/models/aqua/`, `public/models/meerut/`, `trainFleet.ts` | Blender QA pass (`2,840`/`2,896` Aqua, `2,836`/`2,800` Meerut), `trainFleet.test.ts` (2/2), verified `app-aqua-train.png` & `app-meerut-train.png` |
-| 9 | **Platform Screen Doors (PSDs), signage & station people** | `Planned` | Glass PSDs on Pink/Magenta/RRTS, physical station boards, instanced commuters using `circulationLayout` | — |
-| 10 | **Smooth road traffic & flyover bridges** | `Planned` | `UrbanLife.tsx` switched to `frameSimSeconds` + elevated road deck layers for OSM `bridge=yes` flyovers | — |
+| 9 | **Platform Screen Doors (PSDs), signage & station people** | `Done` | `buildStructures.ts`, `Structures.tsx`, `stationCirculation.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `stationCirculation.test.ts` (4/4), verified `station-psd-people.png` |
+| 10 | **Smooth road traffic & flyover bridges** | `Done` | `UrbanLife.tsx`, `buildCity.ts`, `City.tsx`, `buildCity.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildCity.test.ts` (5/5), verified `flyover-day.png` |
 
 ---
 
@@ -60,3 +60,11 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 ### 8. Custom Blender Models for Aqua Line & Meerut Metro *(Done)*
 - Added `scripts/model-aqua-and-meerut.py` importing shared bogie/pantograph/QA primitives from `model-namo-bharat.py` to generate bespoke Aqua Line (`public/models/aqua/{aqua-cab,aqua-middle}.glb`, `2,840`/`2,896` tris) and Meerut Metro (`public/models/meerut/{meerut-cab,meerut-middle}.glb`, `2,836`/`2,800` tris) rolling stock, plus `.blend` sources, QA reports, and studio Cycles renders (`assets/trains/renders/{aqua,meerut}-*.png`).
 - Updated `src/components/scene3d/trainFleet.ts` to point `FLEETS.aqua` and `FLEETS.meerut_metro` at the new custom GLBs.
+
+### 9. Platform Screen Doors (PSDs), Signage & Station People *(Done)*
+- Added `stationPsdAndSignParts(stations, colors)` in `src/components/scene3d/buildStructures.ts`, installing translucent half-height glass PSDs (`across = ±3.88 m`, steel mullions, rails) on `PSD_LINES` (`pink`, `magenta`, `rrts`, `meerut_metro`, `aqua`, `airport_express`) and suspended backlit platform direction boards (`across = ±5.85 m`) under station roofs.
+- Added `commuterTransforms(stations, crowdScale)` placing stylized low-poly instanced commuters along the safe `circulationLayout` platform walking lanes (`±4.85..7.0 m`), tapering crowds cleanly at night and clearing platforms when stations close (`23:30–05:30 IST`), rendered via `StationDetails` in `Structures.tsx`.
+
+### 10. Smooth Road Traffic & Flyover Bridges *(Done)*
+- Switched road traffic in `src/components/scene3d/UrbanLife.tsx` onto `frameSimSeconds` with evenly slotted multi-lane vehicle spacing, pitch-aligned ramp traversal (`streetPose.pitch` about local `+Z`), and zero per-frame object allocations.
+- Upgraded `streetPath` / `streetPose` and added `flyoverStructure` inside `src/components/scene3d/buildCity.ts` (rendered shadow-casting via `c.curbs` in `City.tsx`), giving every OSM `bridge=yes` flyover concrete side box-girders, continuous concrete crash barriers, and support piers spaced every `28 m`.

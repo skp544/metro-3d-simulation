@@ -43,7 +43,10 @@ export function Trains({
   depots?: DepotLayout[];
 }) {
   const models = useGLTF(FLEET_MODEL_URLS);
-  const depotByLine = useMemo(() => new Map(depots.map((d) => [d.lineId, d])), [depots]);
+  const depotByLine = useMemo(
+    () => new Map(depots.map((d) => [d.lineId, d])),
+    [depots],
+  );
   const lines = useMemo(() => [...colors.keys()], [colors]);
   const paths = useMemo(
     () => new Map(scene.paths.map((p) => [p.routeId, p])),
@@ -113,21 +116,34 @@ export function Trains({
       }),
     [],
   );
-  const doorOpenMat = useMemo(() => new THREE.MeshBasicMaterial({ color: "#283340" }), []);
+  const doorOpenMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#283340" }),
+    [],
+  );
   const beamMatRef = useRef(beamMat);
   const doorOpenMatRef = useRef(doorOpenMat);
-  useEffect(() => () => {
-    beamMat.dispose();
-    doorOpenMat.dispose();
-  }, [beamMat, doorOpenMat]);
+  useEffect(
+    () => () => {
+      beamMat.dispose();
+      doorOpenMat.dispose();
+    },
+    [beamMat, doorOpenMat],
+  );
   const dots = useRef<THREE.Points>(null);
   const live = useRef<Live>(new Map());
   const dotPositions = useMemo(
     () => new Float32Array(service.trains.length * 3),
     [service],
   );
-  const dotColors = useMemo(() => new Float32Array(service.trains.length * 3), [service]);
-  const lineColors = useMemo(() => new Map([...colors].map(([id, color]) => [id, new THREE.Color(color)])), [colors]);
+  const dotColors = useMemo(
+    () => new Float32Array(service.trains.length * 3),
+    [service],
+  );
+  const lineColors = useMemo(
+    () =>
+      new Map([...colors].map(([id, color]) => [id, new THREE.Color(color)])),
+    [colors],
+  );
 
   const tmp = useMemo(
     () => ({
@@ -149,7 +165,9 @@ export function Trains({
     const t = frameSimSeconds(s, clock);
     const night = atmosphereAtIst(t).nightFactor;
     beamMatRef.current.opacity = Math.max(0.06, night * 0.28);
-    doorOpenMatRef.current.color.copy(tmp.dayDoor).lerp(tmp.nightDoor, night * 0.85);
+    doorOpenMatRef.current.color
+      .copy(tmp.dayDoor)
+      .lerp(tmp.nightDoor, night * 0.85);
     const target = (controls as unknown as { target?: THREE.Vector3 } | null)
       ?.target;
     const counts = new Map<string, number[]>(
@@ -168,7 +186,10 @@ export function Trains({
       if (!path) continue;
       const state = service.stateAt(train, t, s.trainControls);
       const depot = depotByLine.get(train.lineId);
-      const bay = depot && depot.bays.length ? depot.bays[train.lineIndex % depot.bays.length] : null;
+      const bay =
+        depot && depot.bays.length
+          ? depot.bays[train.lineIndex % depot.bays.length]
+          : null;
       const dp = state.depotProgress ?? 0;
       const head = pointAt(path.points, path.km, state.km);
       const position = new THREE.Vector3(...head.position);
@@ -181,11 +202,7 @@ export function Trains({
         dotPositions.set([position.x, position.y + 6, position.z], 3 * dot);
         lineColors.get(train.lineId)!.toArray(dotColors, 3 * dot++);
       }
-      if (
-        !near ||
-        !target ||
-        position.distanceTo(target) > RENDER_RADIUS_M
-      )
+      if (!near || !target || position.distanceTo(target) > RENDER_RADIUS_M)
         continue;
 
       const end = path.km.at(-1)!;
@@ -195,11 +212,24 @@ export function Trains({
       for (let j = 0; j < fleet.formation.length; j++) {
         // The simulated position is the formation's middle; each fleet has its own car count/length.
         const off = carOffset(fleet, j);
-        const carKm = Math.min(end, Math.max(0, state.km + (state.dir * off) / 1000));
-        const mainlinePose = carPose(path, carKm, state.dir, TRAIN.trackOffset, fleet.carLength * 0.32);
-        const pose = bay && dp > 0 ? depotCarPose(bay, off, dp, mainlinePose) : mainlinePose;
+        const carKm = Math.min(
+          end,
+          Math.max(0, state.km + (state.dir * off) / 1000),
+        );
+        const mainlinePose = carPose(
+          path,
+          carKm,
+          state.dir,
+          TRAIN.trackOffset,
+          fleet.carLength * 0.32,
+        );
+        const pose =
+          bay && dp > 0
+            ? depotCarPose(bay, off, dp, mainlinePose)
+            : mainlinePose;
         // Cull per car (unless stabled inside a depot bay) at tunnel portals.
-        if (dp === 0 && groundVisible(s) && pose.position[1] < UNDERGROUND_Y) continue;
+        if (dp === 0 && groundVisible(s) && pose.position[1] < UNDERGROUND_Y)
+          continue;
         const type = fleet.formation[j];
         const isRearCab = j === fleet.formation.length - 1;
         const yaw = pose.yaw + (isRearCab ? Math.PI : 0);
@@ -210,7 +240,9 @@ export function Trains({
         );
         tmp.m.compose(
           tmp.p,
-          tmp.q.setFromEuler(tmp.e.set(isRearCab ? pose.pitch : -pose.pitch, yaw, 0, "YXZ")),
+          tmp.q.setFromEuler(
+            tmp.e.set(isRearCab ? pose.pitch : -pose.pitch, yaw, 0, "YXZ"),
+          ),
           renderCars.get(train.lineId)![type].scale,
         );
         lineMeshes?.[type]?.setMatrixAt(c[type]++, tmp.m);
@@ -234,34 +266,74 @@ export function Trains({
         const halfLen = (fleet.carLength - 0.4) * 0.5;
         if (activeRun && j === 0 && headCount + 3 <= 192) {
           for (const sx of [-0.92, 0.92]) {
-            headLightsRef.current?.setMatrixAt(headCount++, placeLocal(tmp.q, sx, 1.32, halfLen - 0.08, 0.34, 0.22, 0.14));
+            headLightsRef.current?.setMatrixAt(
+              headCount++,
+              placeLocal(tmp.q, sx, 1.32, halfLen - 0.08, 0.34, 0.22, 0.14),
+            );
           }
           // Upper LED headcode / destination board indicator.
-          headLightsRef.current?.setMatrixAt(headCount++, placeLocal(tmp.q, 0, 3.12, halfLen - 0.18, 1.1, 0.22, 0.12));
-          if ((night > 0.15 || pose.position[1] < UNDERGROUND_Y) && beamCount < 64) {
-            beamsRef.current?.setMatrixAt(beamCount++, placeLocal(tmp.q, 0, 0.08, halfLen + 7.5, 3.4, 0.02, 15));
+          headLightsRef.current?.setMatrixAt(
+            headCount++,
+            placeLocal(tmp.q, 0, 3.12, halfLen - 0.18, 1.1, 0.22, 0.12),
+          );
+          if (
+            (night > 0.15 || pose.position[1] < UNDERGROUND_Y) &&
+            beamCount < 64
+          ) {
+            beamsRef.current?.setMatrixAt(
+              beamCount++,
+              placeLocal(tmp.q, 0, 0.08, halfLen + 7.5, 3.4, 0.02, 15),
+            );
           }
         }
         if (activeRun && isRearCab && tailCount + 2 <= 128) {
           for (const sx of [-0.92, 0.92]) {
-            tailLightsRef.current?.setMatrixAt(tailCount++, placeLocal(tmp.q, sx, 1.38, halfLen - 0.08, 0.34, 0.22, 0.14));
+            tailLightsRef.current?.setMatrixAt(
+              tailCount++,
+              placeLocal(tmp.q, sx, 1.38, halfLen - 0.08, 0.34, 0.22, 0.14),
+            );
           }
         }
         const doorOpen = state.doorOpen ?? 0;
-        if (activeRun && doorOpen > 0.02 && doorOpenCount + 3 <= 768 && doorLeafCount + 6 <= 1536) {
+        if (
+          activeRun &&
+          doorOpen > 0.02 &&
+          doorOpenCount + 3 <= 768 &&
+          doorLeafCount + 6 <= 1536
+        ) {
           // Local +X in travel orientation faces the left-hand station platform on all cars.
           tmp.qTravel.setFromEuler(tmp.e.set(-pose.pitch, pose.yaw, 0, "YXZ"));
           const sideX = fleet.carWidth * 0.5 + 0.015;
-          for (const zDoor of [-fleet.carLength * 0.29, 0, fleet.carLength * 0.29]) {
+          for (const zDoor of [
+            -fleet.carLength * 0.29,
+            0,
+            fleet.carLength * 0.29,
+          ]) {
             doorOpeningsRef.current?.setMatrixAt(
               doorOpenCount++,
-              placeLocal(tmp.qTravel, sideX, 1.36, zDoor, 0.05, 2.04, 1.36 * doorOpen),
+              placeLocal(
+                tmp.qTravel,
+                sideX,
+                1.36,
+                zDoor,
+                0.05,
+                2.04,
+                1.36 * doorOpen,
+              ),
             );
             const leafSlide = 0.34 + 0.68 * doorOpen;
             for (const dirSign of [-1, 1]) {
               doorLeavesRef.current?.setMatrixAt(
                 doorLeafCount++,
-                placeLocal(tmp.qTravel, sideX + 0.025, 1.36, zDoor + dirSign * leafSlide, 0.05, 2.0, 0.68),
+                placeLocal(
+                  tmp.qTravel,
+                  sideX + 0.025,
+                  1.36,
+                  zDoor + dirSign * leafSlide,
+                  0.05,
+                  2.0,
+                  0.68,
+                ),
               );
             }
           }
@@ -315,23 +387,47 @@ export function Trains({
           />
         )),
       )}
-      <instancedMesh ref={headLightsRef} args={[undefined, undefined, 192]} frustumCulled={false}>
+      <instancedMesh
+        ref={headLightsRef}
+        args={[undefined, undefined, 192]}
+        frustumCulled={false}
+      >
         <boxGeometry />
         <meshBasicMaterial color="#fff3c4" />
       </instancedMesh>
-      <instancedMesh ref={tailLightsRef} args={[undefined, undefined, 128]} frustumCulled={false}>
+      <instancedMesh
+        ref={tailLightsRef}
+        args={[undefined, undefined, 128]}
+        frustumCulled={false}
+      >
         <boxGeometry />
         <meshBasicMaterial color="#ff2d1f" />
       </instancedMesh>
-      <instancedMesh ref={beamsRef} args={[undefined, beamMat, 64]} frustumCulled={false}>
+      <instancedMesh
+        ref={beamsRef}
+        args={[undefined, beamMat, 64]}
+        frustumCulled={false}
+      >
         <boxGeometry />
       </instancedMesh>
-      <instancedMesh ref={doorOpeningsRef} args={[undefined, doorOpenMat, 768]} frustumCulled={false}>
+      <instancedMesh
+        ref={doorOpeningsRef}
+        args={[undefined, doorOpenMat, 768]}
+        frustumCulled={false}
+      >
         <boxGeometry />
       </instancedMesh>
-      <instancedMesh ref={doorLeavesRef} args={[undefined, undefined, 1536]} frustumCulled={false}>
+      <instancedMesh
+        ref={doorLeavesRef}
+        args={[undefined, undefined, 1536]}
+        frustumCulled={false}
+      >
         <boxGeometry />
-        <meshStandardMaterial color="#cad2da" roughness={0.35} metalness={0.45} />
+        <meshStandardMaterial
+          color="#cad2da"
+          roughness={0.35}
+          metalness={0.45}
+        />
       </instancedMesh>
       <points ref={dots} frustumCulled={false}>
         <bufferGeometry>
@@ -430,9 +526,11 @@ function TrainLabels({
               state.atStationId ? "text-emerald-600" : "text-amber-600"
             }
           >
-            {state.held ? "Stopped by operator" : state.atStationId
-              ? `At ${stationNames.get(state.atStationId)}`
-              : `→ ${stationNames.get(state.nextStationId)}`}
+            {state.held
+              ? "Stopped by operator"
+              : state.atStationId
+                ? `At ${stationNames.get(state.atStationId)}`
+                : `→ ${stationNames.get(state.nextStationId)}`}
           </span>
         </button>
       </Html>

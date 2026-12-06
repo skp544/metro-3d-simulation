@@ -128,7 +128,7 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
       </group>)}
       {showGround&&built.chunks.map((c) => (
         <group key={c.key}>
-          {showGround&&c.curbs&&<mesh geometry={c.curbs} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
+          {showGround&&c.curbs&&<mesh geometry={c.curbs} castShadow receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
           {showGround&&c.markings&&<mesh geometry={c.markings}><meshBasicMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
           {showGround&&c.roads && (
             <mesh geometry={c.roads} receiveShadow>

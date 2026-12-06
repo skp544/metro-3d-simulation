@@ -89,6 +89,7 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
     oheContactWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth, S.ohe.contactHeight - 0.03, S.ohe.contactHeight + 0.03, upper),
     oheMessengerWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth * 0.8, S.ohe.messengerHeight - 0.025, S.ohe.messengerHeight + 0.025, upper),
     // Stations.
+    aboveStations,
     aboveParts: stationParts(aboveStations, colors, sharedIds),
     circulationStations: aboveStations.filter(s => !sharedIds.has(s.stationId) && hasCirculation(s)),
     belowStations: belowStations.map((s) => boxMatrix(s.position, s.yaw!, S.stationLength, S.stationHalfWidth, -S.stationBelowTrack * VE, S.stationAboveTrack * VE)),
@@ -230,6 +231,108 @@ export function stationDetailParts(stations: Station[]): StationPart[] {
     }
   }
   return Object.values(parts);
+}
+
+/** Metro/RRTS networks equipped with platform screen doors on elevated/at-grade platforms. */
+export const PSD_LINES = new Set(["pink", "magenta", "rrts", "meerut_metro", "aqua", "airport_express"]);
+
+/**
+ * Nearby platform furniture: half-height glass Platform Screen Doors (on PSD lines) and overhead
+ * backlit platform signage hanging under the station roof, keeping the ±3.8 m train corridor clear.
+ */
+export function stationPsdAndSignParts(stations: Station[], colors: Map<string, string>): StationPart[] {
+  const { platform: P, roof: R, stationLength: L } = S;
+  const parts: Record<string, StationPart> = {};
+  const add = (key: string, color: string, s: Station, o: LocalBox, opacity?: number, instanceColor?: THREE.Color) => {
+    const p = (parts[key] ??= {
+      key,
+      shape: "box",
+      color,
+      matrices: [],
+      ids: [],
+      opacity,
+      ...(instanceColor && { colors: [] }),
+    });
+    p.matrices.push(localBox(s.position, s.yaw!, o));
+    p.ids.push(s.stationId);
+    if (instanceColor) p.colors!.push(instanceColor);
+  };
+
+  for (const s of stations) {
+    const lineColor = new THREE.Color(colors.get(s.lineId!) ?? "#3b82f6");
+    const hasPsd = s.lineId ? PSD_LINES.has(s.lineId) : false;
+    for (const side of [1, -1]) {
+      // Half-height glass PSDs sit cleanly at ±3.88 m, leaving ±3.8 m train clearance & 3 m walking lane clear.
+      if (hasPsd) {
+        const psdAcross = side * 3.88;
+        add("psdBase", PALETTE.column, s, { across: psdAcross, length: L - 16, halfWidth: 0.04, bottom: P.top, top: P.top + 0.12 });
+        add("psdTopRail", PALETTE.column, s, { across: psdAcross, length: L - 16, halfWidth: 0.04, bottom: P.top + 1.50, top: P.top + 1.58 });
+        add("psdGlass", "#b8dce8", s, { across: psdAcross, length: L - 16, halfWidth: 0.025, bottom: P.top + 0.12, top: P.top + 1.50 }, 0.42);
+        for (let along = -72; along <= 72; along += 12) {
+          add("psdPost", PALETTE.oheMast, s, { along, across: psdAcross, length: 0.12, halfWidth: 0.045, bottom: P.top, top: P.top + 1.60 });
+        }
+      }
+
+      // Overhead hanging platform name & line indicator boards under the roof.
+      for (const along of [-42, 0, 42]) {
+        const signAcross = side * 5.85;
+        add("signFrame", "#1f2937", s, { along, across: signAcross, length: 4.4, halfWidth: 0.12, bottom: R.eave - 1.15, top: R.eave - 0.35 });
+        add("signFace", "#f8fafc", s, { along, across: signAcross, length: 4.1, halfWidth: 0.14, bottom: R.eave - 1.05, top: R.eave - 0.45 });
+        add("signBand", "#ffffff", s, { along, across: signAcross, length: 4.4, halfWidth: 0.145, bottom: R.eave - 0.39, top: R.eave - 0.28 }, undefined, lineColor);
+        add("signPole", PALETTE.column, s, { along: along - 1.7, across: signAcross, length: 0.07, halfWidth: 0.04, bottom: R.eave - 0.35, top: R.eave + 0.25 });
+        add("signPole", PALETTE.column, s, { along: along + 1.7, across: signAcross, length: 0.07, halfWidth: 0.04, bottom: R.eave - 0.35, top: R.eave + 0.25 });
+      }
+    }
+  }
+  return Object.values(parts);
+}
+
+const COMMUTER_SHIRTS = ["#3b82f6", "#ef4444", "#eab308", "#10b981", "#f97316", "#64748b", "#ec4899", "#f8fafc"];
+
+/**
+ * Deterministic low-poly waiting & walking commuters placed along safe platform lanes
+ * (`circulationLayout.lanes`), scaling cleanly to 0 during night metro closure (`crowdScale = 0`).
+ */
+export function commuterTransforms(
+  stations: Station[],
+  crowdScale = 1,
+  maxCount = 240,
+): { matrices: THREE.Matrix4[]; colors: THREE.Color[] } {
+  const matrices: THREE.Matrix4[] = [];
+  const colors: THREE.Color[] = [];
+  if (crowdScale <= 0) return { matrices, colors };
+  const perStation = Math.max(2, Math.round(24 * Math.min(1, crowdScale)));
+
+  for (const s of stations) {
+    if (matrices.length >= maxCount) break;
+    const baseSeed = [...s.stationId].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+    for (let i = 0; i < perStation && matrices.length < maxCount; i++) {
+      const h = (Math.sin((baseSeed + i * 73) * 12.9898) * 43758.5453) % 1;
+      const frac = h < 0 ? h + 1 : h;
+      const h2 = (Math.sin((baseSeed + i * 199) * 78.233) * 43758.5453) % 1;
+      const frac2 = h2 < 0 ? h2 + 1 : h2;
+
+      const side = i % 2 === 0 ? 1 : -1;
+      const along = (frac - 0.5) * (S.stationLength - 28);
+      // Keep cleanly outside ±4.6 m (well clear of ±3.8 m trains and tactile strip, inside clear lane).
+      const across = side * (4.85 + frac2 * 2.15);
+      const yawFace = (s.yaw ?? 0) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (frac - 0.5) * 0.6;
+      const [c, sn] = [Math.cos(s.yaw ?? 0), Math.sin(s.yaw ?? 0)];
+      const wx = s.position[0] + along * c - across * sn;
+      const wy = s.position[1] + S.platform.top;
+      const wz = s.position[2] - along * sn - across * c;
+
+      matrices.push(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(wx, wy, wz),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawFace),
+          new THREE.Vector3(1, 0.94 + frac2 * 0.14, 1),
+        ),
+      );
+      colors.push(new THREE.Color(COMMUTER_SHIRTS[(Math.abs(baseSeed) + i) % COMMUTER_SHIRTS.length]));
+    }
+  }
+  return { matrices, colors };
 }
 
 export interface LocalBox {

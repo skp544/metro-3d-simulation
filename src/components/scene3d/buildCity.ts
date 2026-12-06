@@ -53,7 +53,7 @@ export function landColor(kind:string){
   return "#b7bea3";
 }
 
-export interface StreetPath { id:string; points:V3[]; distances:number[]; length:number; width:number; oneway:boolean; class:string }
+export interface StreetPath { id:string; points:V3[]; distances:number[]; length:number; width:number; oneway:boolean; class:string; bridge:boolean }
 export function streetPath(coordinates:number[][],p:RoadProps,project:Projection["project"]):StreetPath{
   const source=coordinates.map(q=>project(q as XZ)),xz:XZ[]=[source[0]],distances=[0];
   for(let i=1;i<source.length;i++){
@@ -63,7 +63,7 @@ export function streetPath(coordinates:number[][],p:RoadProps,project:Projection
   for(let i=1;i<xz.length;i++)distances.push(distances[i-1]+Math.hypot(xz[i][0]-xz[i-1][0],xz[i][1]-xz[i-1][1]));
   const length=distances.at(-1)!;
   const points:V3[]=xz.map(([x,z],i)=>[x,.22+(p.bridge?Math.min(6,distances[i]/20,(length-distances[i])/20):0),z]);
-  return {id:p.id,points,distances,length,width:p.width,oneway:p.oneway,class:p.class};
+  return {id:p.id,points,distances,length,width:p.width,oneway:p.oneway,class:p.class,bridge:!!p.bridge};
 }
 /** Continuous pose on actual road geometry; left-hand lane offset, distance in metres. */
 export function streetPose(path:StreetPath,distance:number,direction=1,laneOffset=path.width*.23){
@@ -71,7 +71,45 @@ export function streetPose(path:StreetPath,distance:number,direction=1,laneOffse
   while(i<path.distances.length-1&&path.distances[i]<d)i++;
   const a=path.points[i-1],b=path.points[i],span=path.distances[i]-path.distances[i-1],t=span?(d-path.distances[i-1])/span:0;
   const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
-  return {position:[a[0]+dx*t+direction*laneOffset*dz/len,a[1]+(b[1]-a[1])*t,a[2]+dz*t-direction*laneOffset*dx/len] as V3,yaw:Math.atan2(-dz,dx)+(direction<0?Math.PI:0)};
+  const pitch=Math.atan2((b[1]-a[1])*direction,len);
+  return {position:[a[0]+dx*t+direction*laneOffset*dz/len,a[1]+(b[1]-a[1])*t,a[2]+dz*t-direction*laneOffset*dx/len] as V3,yaw:Math.atan2(-dz,dx)+(direction<0?Math.PI:0),pitch};
+}
+function flyoverStructure(a:Acc,points:V3[],width:number,raise=0){
+  const half=width/2+.75,parapetTop=.88,girderBot=-1.05;
+  const girderCol=color("#b8b3a8"),parapetCol=color("#dcd7ce"),pierCol=color("#ada89f");
+  const edge=points.map((p,i)=>{
+    const before=points[Math.max(0,i-1)],after=points[Math.min(points.length-1,i+1)];
+    const dx=after[0]-before[0],dz=after[2]-before[2],len=Math.hypot(dx,dz)||1,nx=dz/len*half,nz=-dx/len*half;
+    return {l:[p[0]+nx,p[1]+raise,p[2]+nz] as V3,r:[p[0]-nx,p[1]+raise,p[2]-nz] as V3,y:p[1]+raise,nx:dz/len,nz:-dx/len};
+  });
+  for(let i=1;i<edge.length;i++){
+    const e0=edge[i-1],e1=edge[i];
+    if(e0.y<0.55&&e1.y<0.55)continue;
+    // Left & right structural side girders + underside + road crash barriers.
+    quad(a,[e0.l[0],e0.y+girderBot,e0.l[2]],[e1.l[0],e1.y+girderBot,e1.l[2]],[e1.l[0],e1.y,e1.l[2]],[e0.l[0],e0.y,e0.l[2]],girderCol);
+    quad(a,[e1.r[0],e1.y+girderBot,e1.r[2]],[e0.r[0],e0.y+girderBot,e0.r[2]],[e0.r[0],e0.y,e0.r[2]],[e1.r[0],e1.y,e1.r[2]],girderCol);
+    quad(a,[e0.r[0],e0.y+girderBot,e0.r[2]],[e1.r[0],e1.y+girderBot,e1.r[2]],[e1.l[0],e1.y+girderBot,e1.l[2]],[e0.l[0],e0.y+girderBot,e0.l[2]],girderCol);
+    quad(a,[e0.l[0],e0.y,e0.l[2]],[e1.l[0],e1.y,e1.l[2]],[e1.l[0],e1.y+parapetTop,e1.l[2]],[e0.l[0],e0.y+parapetTop,e0.l[2]],parapetCol);
+    quad(a,[e1.r[0],e1.y,e1.r[2]],[e0.r[0],e0.y,e0.r[2]],[e0.r[0],e0.y+parapetTop,e0.r[2]],[e1.r[0],e1.y+parapetTop,e1.r[2]],parapetCol);
+  }
+  // Support piers spaced along the elevated span (y > 2.2 m).
+  let walked=0,next=24;
+  for(let i=1;i<points.length;i++){
+    const p0=points[i-1],p1=points[i],seg=Math.hypot(p1[0]-p0[0],p1[2]-p0[2]);
+    while(seg>0&&next<=walked+seg){
+      const t=(next-walked)/seg,px=p0[0]+t*(p1[0]-p0[0]),pz=p0[2]+t*(p1[2]-p0[2]),py=p0[1]+t*(p1[1]-p0[1])+raise;
+      if(py>2.2){
+        const top=py+girderBot+.05,bot=-0.1,s=.8;
+        const c0:[number,number]=[px-s,pz-s],c1:[number,number]=[px+s,pz-s],c2:[number,number]=[px+s,pz+s],c3:[number,number]=[px-s,pz+s];
+        quad(a,[c0[0],bot,c0[1]],[c1[0],bot,c1[1]],[c1[0],top,c1[1]],[c0[0],top,c0[1]],pierCol);
+        quad(a,[c1[0],bot,c1[1]],[c2[0],bot,c2[1]],[c2[0],top,c2[1]],[c1[0],top,c1[1]],pierCol);
+        quad(a,[c2[0],bot,c2[1]],[c3[0],bot,c3[1]],[c3[0],top,c3[1]],[c2[0],top,c2[1]],pierCol);
+        quad(a,[c3[0],bot,c3[1]],[c0[0],bot,c0[1]],[c0[0],top,c0[1]],[c3[0],top,c3[1]],pierCol);
+      }
+      next+=28;
+    }
+    walked+=seg;
+  }
 }
 function ribbon(a:Acc,path:V3[],width:number,c:THREE.Color,raise=0){
   const edge=path.map((p,i)=>{
@@ -115,6 +153,7 @@ export function buildCity(city:City,projection:Projection,exclusions:{footprint:
     const offset=context?-.07:0;
     ribbon(ch.curbs,path.points,path.width+(walking?.5:1.6),color(walking?"#c9bfaa":"#bab7ad"),offset-.035);
     ribbon(ch.roads,path.points,path.width,color(walking?"#c2b498":"#56616a"),offset);
+    if(!walking&&path.bridge)flyoverStructure(ch.curbs,path.points,path.width,offset);
     // Background context has only arterial ribbons; loaded city tiles supply nearby lane details.
     if(!context){
       paths.push(path);
