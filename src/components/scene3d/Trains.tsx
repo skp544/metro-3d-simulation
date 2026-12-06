@@ -16,7 +16,7 @@ import {
   fleetForLine,
   regionalCarGeometry,
 } from "./trainFleet";
-import { carPose, UNDERGROUND_Y } from "./trainGeometry";
+import { carPose, clampedConsistCenterKm, UNDERGROUND_Y } from "./trainGeometry";
 import { TrainSpeed } from "../ui/TrainSpeed";
 
 const RENDER_RADIUS_M = 5000; // full models only near the view target; further away is sub-pixel anyway
@@ -185,13 +185,16 @@ export function Trains({
       const path = paths.get(train.routeId);
       if (!path) continue;
       const state = service.stateAt(train, t, s.trainControls);
+      const fleet = fleetForLine(train.lineId);
+      const end = path.km.at(-1)!;
+      const trainKm = clampedConsistCenterKm(state.km, end, fleet);
       const depot = depotByLine.get(train.lineId);
       const bay =
         depot && depot.bays.length
           ? depot.bays[train.lineIndex % depot.bays.length]
           : null;
       const dp = state.depotProgress ?? 0;
-      const head = pointAt(path.points, path.km, state.km);
+      const head = pointAt(path.points, path.km, trainKm);
       const position = new THREE.Vector3(...head.position);
       if (bay && dp > 0) {
         position.lerp(new THREE.Vector3(...bay.parkCenter), dp);
@@ -205,17 +208,12 @@ export function Trains({
       if (!near || !target || position.distanceTo(target) > RENDER_RADIUS_M)
         continue;
 
-      const end = path.km.at(-1)!;
       const c = counts.get(train.lineId)!;
       const lineMeshes = meshes.current.get(train.lineId);
-      const fleet = fleetForLine(train.lineId);
       for (let j = 0; j < fleet.formation.length; j++) {
-        // The simulated position is the formation's middle; each fleet has its own car count/length.
+        // Clamp at consist level (`trainKm`) rather than per car so trailing cars never telescope at termini.
         const off = carOffset(fleet, j);
-        const carKm = Math.min(
-          end,
-          Math.max(0, state.km + (state.dir * off) / 1000),
-        );
+        const carKm = trainKm + (state.dir * off) / 1000;
         const mainlinePose = carPose(
           path,
           carKm,

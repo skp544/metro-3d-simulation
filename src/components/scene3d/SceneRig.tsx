@@ -13,6 +13,8 @@ import { frameSimSeconds } from "../../utils/simulationClock";
 import { atmosphereAtIst } from "../../utils/daylight";
 import type { DepotLayout } from "./depots";
 import { pointAt, type RoutePath3D, type StationPoint3D } from "./geometry";
+import { fleetForLine } from "./trainFleet";
+import { clampedConsistCenterKm } from "./trainGeometry";
 
 export type View3D = { target: THREE.Vector3; position: THREE.Vector3 };
 type Controls = { target: THREE.Vector3; update: () => void };
@@ -45,7 +47,8 @@ export function CameraRig({ projection, hub, network, service, paths, depots = [
     const path = train && pathById.get(train.routeId);
     if (!train || !path || s.hiddenLines.includes(train.lineId)) return null;
     const state = service.stateAt(train, timeS ?? simSeconds(s), s.trainControls);
-    const p = new THREE.Vector3(...pointAt(path.points, path.km, state.km).position);
+    const trainKm = clampedConsistCenterKm(state.km, path.km.at(-1)!, fleetForLine(train.lineId));
+    const p = new THREE.Vector3(...pointAt(path.points, path.km, trainKm).position);
     const depot = depotByLine.get(train.lineId);
     const bay = depot && depot.bays.length ? depot.bays[train.lineIndex % depot.bays.length] : null;
     const dp = state.depotProgress ?? 0;

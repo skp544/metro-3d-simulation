@@ -13,6 +13,17 @@ const cachedNormals = (points: V3[]) => {
   return n;
 };
 
+/** Keep a train consist centered inside [0, endKm] so terminal clamping never stacks coaches onto each other. */
+export function clampedConsistCenterKm(
+  stateKm: number,
+  endKm: number,
+  fleet: { formation: number[]; carLength: number },
+): number {
+  const halfConsistKm = (fleet.formation.length * fleet.carLength) / 2000;
+  if (endKm <= halfConsistKm * 2) return endKm * 0.5;
+  return Math.min(endKm - halfConsistKm, Math.max(halfConsistKm, stateKm));
+}
+
 /** Include both ends and every car: Auto X-ray stays on until the entire consist leaves the tunnel. */
 export function consistUnderground(path: RoutePath3D, km: number, cars: number = TRAIN.cars, carLength: number = TRAIN.carLength) {
   const halfKm = cars * carLength / 2000;

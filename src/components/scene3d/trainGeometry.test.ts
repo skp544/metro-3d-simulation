@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carPose, consistUnderground, trainPitch } from "./trainGeometry.ts";
+import { carPose, clampedConsistCenterKm, consistUnderground, trainPitch } from "./trainGeometry.ts";
+import { carOffset, FLEETS } from "./trainFleet.ts";
 import type { RoutePath3D } from "./geometry.ts";
 import { groundVisible } from "../../utils/underground.ts";
 
@@ -63,5 +64,21 @@ test("carPose turns continuously around sharp polyline bends without yaw or late
   for (const km of [0, 0.2]) {
     const end = carPose(corner, km, 1, 2);
     assert.ok(end.position.every(Number.isFinite) && Number.isFinite(end.yaw) && Number.isFinite(end.pitch));
+  }
+});
+
+test("clampedConsistCenterKm preserves exact coach spacing at route terminals", () => {
+  const endKm = 12.238;
+  for (const fleet of [FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.rapid_metro]) {
+    for (const rawKm of [0, endKm]) {
+      for (const dir of [1, -1] as const) {
+        const center = clampedConsistCenterKm(rawKm, endKm, fleet);
+        const kms = fleet.formation.map((_, j) => center + (dir * carOffset(fleet, j)) / 1000);
+        for (const k of kms) assert.ok(k >= 0 && k <= endKm, `${fleet.id} car inside [0, endKm] (${k})`);
+        for (let j = 1; j < kms.length; j++) {
+          assert.ok(Math.abs(Math.abs(kms[j - 1] - kms[j]) * 1000 - fleet.carLength) < 1e-6, `${fleet.id} adjacent coaches must stay ${fleet.carLength} m apart`);
+        }
+      }
+    }
   }
 });
