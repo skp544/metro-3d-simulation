@@ -35,7 +35,7 @@ export function MapPage() {
   const missions = useMemo(() => network ? buildMissions(network) : [], [network]);
   // One simulated service shared by the 3D trains, the KPI cards, the train list and station ETAs.
   const service = useMemo(
-    () => (network ? buildService(network.routes, TRAIN, { nightCurfew: true }) : null),
+    () => (network ? buildService(network.routes, TRAIN, { nightCurfew: true, signalling: true }) : null),
     [network],
   );
 

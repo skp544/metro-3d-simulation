@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { STRUCTURE, TRAIN } from "../../constants/scene";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
+import { atmosphereAtIst } from "../../utils/daylight";
 import { frameSimSeconds } from "../../utils/simulationClock";
 import type { Service, TrainState } from "../../utils/trainSim";
 import { depotCarPose, type DepotLayout } from "./depots";
@@ -96,6 +97,29 @@ export function Trains({
   );
 
   const meshes = useRef(new Map<string, (THREE.InstancedMesh | null)[]>());
+  const headLightsRef = useRef<THREE.InstancedMesh>(null);
+  const tailLightsRef = useRef<THREE.InstancedMesh>(null);
+  const beamsRef = useRef<THREE.InstancedMesh>(null);
+  const doorOpeningsRef = useRef<THREE.InstancedMesh>(null);
+  const doorLeavesRef = useRef<THREE.InstancedMesh>(null);
+  const beamMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: "#fff2c2",
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    [],
+  );
+  const doorOpenMat = useMemo(() => new THREE.MeshBasicMaterial({ color: "#283340" }), []);
+  const beamMatRef = useRef(beamMat);
+  const doorOpenMatRef = useRef(doorOpenMat);
+  useEffect(() => () => {
+    beamMat.dispose();
+    doorOpenMat.dispose();
+  }, [beamMat, doorOpenMat]);
   const dots = useRef<THREE.Points>(null);
   const live = useRef<Live>(new Map());
   const dotPositions = useMemo(
@@ -108,20 +132,34 @@ export function Trains({
   const tmp = useMemo(
     () => ({
       m: new THREE.Matrix4(),
+      m2: new THREE.Matrix4(),
       q: new THREE.Quaternion(),
+      qTravel: new THREE.Quaternion(),
       p: new THREE.Vector3(),
+      p2: new THREE.Vector3(),
+      s: new THREE.Vector3(),
       e: new THREE.Euler(0, 0, 0, "YXZ"),
+      dayDoor: new THREE.Color("#25303d"),
+      nightDoor: new THREE.Color("#f5d28c"),
     }),
     [],
   );
   useFrame(({ controls, clock }) => {
     const s = useMapStore.getState();
     const t = frameSimSeconds(s, clock);
+    const night = atmosphereAtIst(t).nightFactor;
+    beamMatRef.current.opacity = Math.max(0.06, night * 0.28);
+    doorOpenMatRef.current.color.copy(tmp.dayDoor).lerp(tmp.nightDoor, night * 0.85);
     const target = (controls as unknown as { target?: THREE.Vector3 } | null)
       ?.target;
     const counts = new Map<string, number[]>(
       lines.map((l) => [l, fleetForLine(l).models.map(() => 0)]),
     );
+    let headCount = 0;
+    let tailCount = 0;
+    let beamCount = 0;
+    let doorOpenCount = 0;
+    let doorLeafCount = 0;
     let dot = 0;
     live.current.clear(); // hidden lines must not leave stale trains behind
     for (const train of service.trains) {
@@ -176,6 +214,58 @@ export function Trains({
           renderCars.get(train.lineId)![type].scale,
         );
         lineMeshes?.[type]?.setMatrixAt(c[type]++, tmp.m);
+
+        // Active train lighting (headlights, destination board, tail lights) + station platform door openings.
+        const placeLocal = (
+          qBase: THREE.Quaternion,
+          lx: number,
+          ly: number,
+          lz: number,
+          sx: number,
+          sy: number,
+          sz: number,
+        ) => {
+          tmp.p2.set(lx, ly, lz).applyQuaternion(qBase).add(tmp.p);
+          tmp.s.set(sx, sy, sz);
+          return tmp.m2.compose(tmp.p2, qBase, tmp.s);
+        };
+
+        const activeRun = dp < 0.99;
+        const halfLen = (fleet.carLength - 0.4) * 0.5;
+        if (activeRun && j === 0 && headCount + 3 <= 192) {
+          for (const sx of [-0.92, 0.92]) {
+            headLightsRef.current?.setMatrixAt(headCount++, placeLocal(tmp.q, sx, 1.32, halfLen - 0.08, 0.34, 0.22, 0.14));
+          }
+          // Upper LED headcode / destination board indicator.
+          headLightsRef.current?.setMatrixAt(headCount++, placeLocal(tmp.q, 0, 3.12, halfLen - 0.18, 1.1, 0.22, 0.12));
+          if ((night > 0.15 || pose.position[1] < UNDERGROUND_Y) && beamCount < 64) {
+            beamsRef.current?.setMatrixAt(beamCount++, placeLocal(tmp.q, 0, 0.08, halfLen + 7.5, 3.4, 0.02, 15));
+          }
+        }
+        if (activeRun && isRearCab && tailCount + 2 <= 128) {
+          for (const sx of [-0.92, 0.92]) {
+            tailLightsRef.current?.setMatrixAt(tailCount++, placeLocal(tmp.q, sx, 1.38, halfLen - 0.08, 0.34, 0.22, 0.14));
+          }
+        }
+        const doorOpen = state.doorOpen ?? 0;
+        if (activeRun && doorOpen > 0.02 && doorOpenCount + 3 <= 768 && doorLeafCount + 6 <= 1536) {
+          // Local +X in travel orientation faces the left-hand station platform on all cars.
+          tmp.qTravel.setFromEuler(tmp.e.set(-pose.pitch, pose.yaw, 0, "YXZ"));
+          const sideX = fleet.carWidth * 0.5 + 0.015;
+          for (const zDoor of [-fleet.carLength * 0.29, 0, fleet.carLength * 0.29]) {
+            doorOpeningsRef.current?.setMatrixAt(
+              doorOpenCount++,
+              placeLocal(tmp.qTravel, sideX, 1.36, zDoor, 0.05, 2.04, 1.36 * doorOpen),
+            );
+            const leafSlide = 0.34 + 0.68 * doorOpen;
+            for (const dirSign of [-1, 1]) {
+              doorLeavesRef.current?.setMatrixAt(
+                doorLeafCount++,
+                placeLocal(tmp.qTravel, sideX + 0.025, 1.36, zDoor + dirSign * leafSlide, 0.05, 2.0, 0.68),
+              );
+            }
+          }
+        }
       }
     }
     for (const [lineId, c] of counts)
@@ -184,6 +274,17 @@ export function Trains({
         mesh.count = c[i];
         mesh.instanceMatrix.needsUpdate = true;
       });
+    for (const [mesh, count] of [
+      [headLightsRef.current, headCount],
+      [tailLightsRef.current, tailCount],
+      [beamsRef.current, beamCount],
+      [doorOpeningsRef.current, doorOpenCount],
+      [doorLeavesRef.current, doorLeafCount],
+    ] as const) {
+      if (!mesh) continue;
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     if (dots.current) {
       dots.current.geometry.setDrawRange(0, near ? 0 : dot);
       dots.current.geometry.attributes.position.needsUpdate = true;
@@ -214,6 +315,24 @@ export function Trains({
           />
         )),
       )}
+      <instancedMesh ref={headLightsRef} args={[undefined, undefined, 192]} frustumCulled={false}>
+        <boxGeometry />
+        <meshBasicMaterial color="#fff3c4" />
+      </instancedMesh>
+      <instancedMesh ref={tailLightsRef} args={[undefined, undefined, 128]} frustumCulled={false}>
+        <boxGeometry />
+        <meshBasicMaterial color="#ff2d1f" />
+      </instancedMesh>
+      <instancedMesh ref={beamsRef} args={[undefined, beamMat, 64]} frustumCulled={false}>
+        <boxGeometry />
+      </instancedMesh>
+      <instancedMesh ref={doorOpeningsRef} args={[undefined, doorOpenMat, 768]} frustumCulled={false}>
+        <boxGeometry />
+      </instancedMesh>
+      <instancedMesh ref={doorLeavesRef} args={[undefined, undefined, 1536]} frustumCulled={false}>
+        <boxGeometry />
+        <meshStandardMaterial color="#cad2da" roughness={0.35} metalness={0.45} />
+      </instancedMesh>
       <points ref={dots} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { TRAIN } from "../constants/scene.ts";
+import { controlTrains } from "./trainControl.ts";
 import { buildService } from "./trainSim.ts";
 
 const routes = JSON.parse(await readFile("data/processed/metro_routes.geojson", "utf8"));
@@ -78,4 +79,72 @@ test("nightCurfew parks all trains in depots after 23:30 IST and pulls out after
   }
   assert.deepEqual(curfewService.nextArrivals("stn_rck", at2345), []);
   assert.ok(curfewService.nextArrivals("stn_rck", at1230).length > 0);
+});
+
+test("doorOpen opens and closes smoothly during station dwell and stays closed while running", () => {
+  const train = service.trains[0];
+  const r = service.routes.find((x) => x.routeId === train.routeId)!;
+  const dwell = r.legs.find((l) => !l.motion && l.t1 - l.t0 >= 10)!;
+  const run = r.legs.find((l) => l.motion)!;
+  const midDwellT = (dwell.t0 + dwell.t1) / 2 - train.offsetS;
+  const startDwellT = dwell.t0 + 1 - train.offsetS;
+  const midRunT = (run.t0 + run.t1) / 2 - train.offsetS;
+
+  assert.equal(service.stateAt(train, midDwellT).doorOpen, 1);
+  assert.equal(service.stateAt(train, startDwellT).doorOpen, 0.5);
+  assert.equal(service.stateAt(train, midRunT).doorOpen, 0);
+});
+
+test("signalling enforces safe block separation across shared corridors and behind held trains", () => {
+  const sigService = buildService(routes, TRAIN, { signalling: true });
+  const t0 = Date.UTC(2026, 11, 5, 10, 0, 0) / 1000;
+  for (let dt = 0; dt <= 900; dt += 15) {
+    const t = t0 + dt;
+    const states = sigService.trains.map((tr) => sigService.stateAt(tr, t));
+    // No two same-direction trains on the same route occupy the same 240 m track block.
+    for (const r of sigService.routes) {
+      const same = states.filter((s) => s.train.routeId === r.routeId);
+      for (let i = 0; i < same.length; i++) {
+        for (let j = i + 1; j < same.length; j++) {
+          if (same[i].dir === same[j].dir) {
+            assert.ok(
+              Math.abs(same[i].km - same[j].km) >= 0.24,
+              `overlap at dt=${dt}s on ${r.routeId}: ${same[i].train.id} & ${same[j].train.id}`,
+            );
+          }
+        }
+      }
+    }
+    // Shared same-direction stations never hold two trains at once across RRTS / Meerut / branches.
+    const occupied = new Map<string, string>();
+    for (const st of states) {
+      if (!st.atStationId) continue;
+      const corridor = st.train.lineId === "meerut_metro" ? "rrts" : st.train.lineId;
+      const key = `${corridor}:${st.atStationId}:${st.dir}`;
+      assert.equal(occupied.has(key), false, `station conflict at dt=${dt}s ${key}: ${occupied.get(key)} vs ${st.train.id}`);
+      occupied.set(key, st.train.id);
+    }
+  }
+
+  // Holding one RRTS train stops any approaching follower behind it via moving-block ATP (`signalHoldBy`).
+  const rrtsTrains = sigService.trains.filter((t) => t.routeId === "rrts_main");
+  const leader = rrtsTrains[0];
+  let simT = t0 + 1000;
+  const heldControls = controlTrains({}, [leader.id], true, simT);
+  let sawSignalHold = false;
+  for (let s = 5; s <= 600; s += 5) {
+    const states = sigService.trains.map((t) => sigService.stateAt(t, simT + s, heldControls));
+    const heldState = states.find((x) => x.train.id === leader.id)!;
+    assert.equal(heldState.speedKmh, 0);
+    for (const st of states) {
+      if (st.signalHoldBy === leader.id) {
+        sawSignalHold = true;
+        assert.equal(st.speedKmh, 0);
+      }
+      if (st.train.routeId === "rrts_main" && st.train.id !== leader.id && st.dir === heldState.dir) {
+        assert.ok(Math.abs(st.km - heldState.km) >= 0.23, `follower crept too close to held ${leader.id}`);
+      }
+    }
+  }
+  assert.ok(sawSignalHold, "expected approaching train to stop cleanly at a red signal behind held leader");
 });

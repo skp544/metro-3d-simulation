@@ -76,6 +76,9 @@ export function FollowCard({
         simulated
       </span>
       {s.held && <span className="text-amber-700">Stopped</span>}
+      {!s.held && s.signalHoldBy && (
+        <span className="text-amber-700">Signal hold (behind {s.signalHoldBy})</span>
+      )}
       <button
         type="button"
         onClick={() => setTrainsHeld([train.id], !s.held)}

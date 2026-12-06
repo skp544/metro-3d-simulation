@@ -2,7 +2,7 @@
 
 What exists in the code right now. Update this with every change.
 
-**Last updated:** 2026-12-05 | **Phase:** 10 + Realism Upgrades (`CHANGESv1.md` Items #1–#6) — Sky/PMREM reflections, IST time-of-day winter lighting & patchy mist, nominal night-duty metro depots (`23:30–05:30 IST`), normal-mapped Yamuna/canal water & shoreline embankments, filleted viaduct/rail curves, and tunnel portals with retaining U-trough walls. Phases 1–10 remain intact; pre-existing `cityGeometryTransfer.test.ts` remains pending.
+**Last updated:** 2026-12-05 | **Phase:** 10 + Realism Upgrades (`CHANGESv1.md` Items #1–#7 + Moving-Block Signalling) — Sky/PMREM reflections, IST time-of-day winter lighting & patchy mist, nominal night-duty metro depots (`23:30–05:30 IST`), normal-mapped Yamuna/canal water & shoreline embankments, filleted viaduct/rail curves, tunnel portals with retaining U-trough walls, animated station doors with glowing train lights, and acyclic moving-block ATP corridor separation (`trainSignalling.ts`). Phases 1–10 remain intact; pre-existing `cityGeometryTransfer.test.ts` remains pending.
 
 ## Time-of-Day Winter Atmosphere & Night-Duty Metro Depots (2026-12-05)
 

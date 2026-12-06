@@ -73,8 +73,8 @@ export function TrainControlManager({ network, service, onFollow }: { network: N
                 </p>
               </div>
               <div className="w-20 text-right text-[11px]">
-                <span className={`block font-medium ${s.held ? "text-amber-700" : s.serviceMode === "depot" ? "text-slate-600" : "text-emerald-700"}`} data-train-status>
-                  {s.held ? "Stopped" : !playing ? "Paused" : s.serviceMode === "depot" ? "In depot" : s.atStationId ? "At station" : "Running"}
+                <span className={`block font-medium ${s.held || s.signalHoldBy ? "text-amber-700" : s.serviceMode === "depot" ? "text-slate-600" : "text-emerald-700"}`} data-train-status>
+                  {s.held ? "Stopped" : !playing ? "Paused" : s.signalHoldBy ? `Signal (${s.signalHoldBy})` : s.serviceMode === "depot" ? "In depot" : s.atStationId ? "At station" : "Running"}
                 </span>
                 <span className="text-slate-500 tabular-nums">{playing ? Math.round(s.speedKmh) : 0} km/h</span>
               </div>
