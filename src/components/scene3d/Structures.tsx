@@ -7,11 +7,12 @@ import { atmosphereAtIst } from "../../utils/daylight";
 import { frameSimSeconds } from "../../utils/simulationClock";
 import {
   buildStructures,
-  commuterTransforms,
+  commuterLayout,
   ohePortalMatrices,
   sleeperMatrices,
   stationDetailParts,
   stationPsdAndSignParts,
+  walkerState,
 } from "./buildStructures";
 import { buildDepotMeshes, type DepotLayout } from "./depots";
 import type { Scene3DData } from "./geometry";
@@ -206,12 +207,14 @@ function DepotYard({
 
 function commuterGeometry(): THREE.BufferGeometry {
   const parts: { box: [number, number, number]; pos: [number, number, number]; color: [number, number, number] }[] = [
-    // Legs
-    { box: [0.22, 0.78, 0.34], pos: [0, 0.39, 0], color: [0.22, 0.26, 0.33] },
-    // Shirt torso (kept near white so instanceColor sets outfit palette cleanly)
-    { box: [0.28, 0.62, 0.44], pos: [0, 1.09, 0], color: [1, 1, 1] },
+    // Trousers / legs
+    { box: [0.24, 0.78, 0.40], pos: [0, 0.39, 0], color: [0.18, 0.22, 0.28] },
+    // Shirt / kurta torso (near-white base cleanly tinted per commuter instance)
+    { box: [0.34, 0.64, 0.50], pos: [0, 1.09, 0], color: [0.96, 0.96, 0.96] },
+    // Commuter backpack for clear silhouette against bright platforms
+    { box: [0.14, 0.44, 0.32], pos: [-0.21, 1.08, 0], color: [0.24, 0.28, 0.34] },
     // Head
-    { box: [0.22, 0.24, 0.22], pos: [0, 1.54, 0], color: [0.85, 0.66, 0.51] },
+    { box: [0.24, 0.26, 0.24], pos: [0, 1.56, 0], color: [0.86, 0.66, 0.52] },
   ];
   const pos: number[] = [];
   const col: number[] = [];
@@ -232,6 +235,8 @@ function commuterGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+const MAX_COMMUTER_CAPACITY = 1800;
+
 function StationDetails({
   circulationStations,
   aboveStations,
@@ -243,51 +248,22 @@ function StationDetails({
 }) {
   const [nearby, setNearby] = useState<Scene3DData["stations"]>([]);
   const [nearbyAbove, setNearbyAbove] = useState<Scene3DData["stations"]>([]);
+  const [nearbyCrowds, setNearbyCrowds] = useState<Scene3DData["stations"]>([]);
   const [crowdScale, setCrowdScale] = useState(1);
   const last = useRef({ time: 0, key: "", crowd: 1 });
   const peopleGeo = useMemo(() => commuterGeometry(), []);
   useEffect(() => () => peopleGeo.dispose(), [peopleGeo]);
+  const animTmp = useMemo(
+    () => ({
+      m: new THREE.Matrix4(),
+      p: new THREE.Vector3(),
+      q: new THREE.Quaternion(),
+      s: new THREE.Vector3(),
+      up: new THREE.Vector3(0, 1, 0),
+    }),
+    [],
+  );
 
-  useFrame(({ camera, controls, clock }) => {
-    if (performance.now() - last.current.time < 300) return;
-    last.current.time = performance.now();
-    const s = useMapStore.getState();
-    const atm = atmosphereAtIst(frameSimSeconds(s, clock));
-    // Closed stations (23:30–05:30 IST) clear platform crowds.
-    const nextCrowd =
-      atm.istSeconds >= 23.5 * 3600 || atm.istSeconds < 5.5 * 3600
-        ? 0
-        : atm.nightFactor > 0.5
-          ? 0.35
-          : 1;
-    if (nextCrowd !== last.current.crowd) {
-      last.current.crowd = nextCrowd;
-      setCrowdScale(nextCrowd);
-    }
-    const target = (controls as unknown as { target?: THREE.Vector3 })?.target;
-    const pickNear = (pool: Scene3DData["stations"]) =>
-      target && camera.position.distanceTo(target) < 1400
-        ? pool
-            .filter(
-              (st) =>
-                Math.hypot(st.position[0] - target.x, st.position[2] - target.z) < 700,
-            )
-            .sort(
-              (a, b) =>
-                Math.hypot(a.position[0] - target.x, a.position[2] - target.z) -
-                Math.hypot(b.position[0] - target.x, b.position[2] - target.z),
-            )
-            .slice(0, 6)
-        : [];
-    const nextCirc = pickNear(circulationStations);
-    const nextAbv = pickNear(aboveStations);
-    const key = `${nextCirc.map((x) => `${x.stationId}:${x.lineId}`).join()}|${nextAbv.map((x) => `${x.stationId}:${x.lineId}`).join()}`;
-    if (key !== last.current.key) {
-      last.current.key = key;
-      setNearby(nextCirc);
-      setNearbyAbove(nextAbv);
-    }
-  });
   // Filters can change without a camera move. Never retain details for a hidden platform.
   const parts = useMemo(
     () => stationDetailParts(nearby.filter((s) => circulationStations.includes(s))),
@@ -298,19 +274,93 @@ function StationDetails({
     [nearbyAbove, aboveStations, colors],
   );
   const people = useMemo(
-    () => commuterTransforms(nearbyAbove.filter((s) => aboveStations.includes(s)), crowdScale),
-    [nearbyAbove, aboveStations, crowdScale],
+    () => commuterLayout(nearbyCrowds.filter((s) => aboveStations.includes(s)), crowdScale, MAX_COMMUTER_CAPACITY),
+    [nearbyCrowds, aboveStations, crowdScale],
   );
   const peopleRef = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = peopleRef.current;
     if (!mesh) return;
+    const def = new THREE.Color("#1d4ed8");
+    for (let i = 0; i < MAX_COMMUTER_CAPACITY; i++) mesh.setColorAt(i, def);
+    mesh.count = 0;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, []);
+  useLayoutEffect(() => {
+    const mesh = peopleRef.current;
+    if (!mesh) return;
     people.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
     people.colors.forEach((c, i) => mesh.setColorAt(i, c));
+    mesh.count = people.matrices.length;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }, [people]);
+
+  useFrame(({ camera, controls, clock }) => {
+    const s = useMapStore.getState();
+    const simTimeS = frameSimSeconds(s, clock);
+
+    // Smoothly advance walking passengers along platform corridors using zero-alloc scratch math.
+    const mesh = peopleRef.current;
+    if (mesh && people.specs.length > 0) {
+      const span = (STRUCTURE.stationLength - 28) * 0.5;
+      let moved = false;
+      for (let i = 0; i < people.specs.length; i++) {
+        const sp = people.specs[i];
+        if (sp.walkSpeed === 0) continue;
+        const { along, dirSign } = walkerState(sp.along0, sp.walkSpeed, span, simTimeS);
+        const faceYaw = sp.stationYaw + (dirSign > 0 ? 0 : Math.PI);
+        animTmp.p.set(sp.sx + along * sp.c - sp.across * sp.sn, sp.sy, sp.sz - along * sp.sn - sp.across * sp.c);
+        animTmp.q.setFromAxisAngle(animTmp.up, faceYaw);
+        animTmp.s.set(1, sp.scaleY, 1);
+        animTmp.m.compose(animTmp.p, animTmp.q, animTmp.s);
+        mesh.setMatrixAt(i, animTmp.m);
+        moved = true;
+      }
+      if (moved) mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    if (performance.now() - last.current.time < 300) return;
+    last.current.time = performance.now();
+    const atm = atmosphereAtIst(simTimeS);
+    // Closed stations (23:30–05:30 IST) clear platform crowds.
+    const nextCrowd =
+      atm.istSeconds >= 23.5 * 3600 || atm.istSeconds < 5.5 * 3600
+        ? 0
+        : atm.nightFactor > 0.5
+          ? 0.45
+          : 1;
+    if (nextCrowd !== last.current.crowd) {
+      last.current.crowd = nextCrowd;
+      setCrowdScale(nextCrowd);
+    }
+    const target = (controls as unknown as { target?: THREE.Vector3 })?.target;
+    const camDist = target ? camera.position.distanceTo(target) : Infinity;
+    const pickNear = (pool: Scene3DData["stations"], maxCam: number, radiusM: number, limit: number) =>
+      target && camDist < maxCam
+        ? pool
+            .filter(
+              (st) =>
+                Math.hypot(st.position[0] - target.x, st.position[2] - target.z) < radiusM,
+            )
+            .sort(
+              (a, b) =>
+                Math.hypot(a.position[0] - target.x, a.position[2] - target.z) -
+                Math.hypot(b.position[0] - target.x, b.position[2] - target.z),
+            )
+            .slice(0, limit)
+        : [];
+    const nextCirc = pickNear(circulationStations, 1600, 750, 8);
+    const nextAbv = pickNear(aboveStations, 1600, 750, 8);
+    const nextCrowds = pickNear(aboveStations, 4200, 3500, 36);
+    const key = `${nextCirc.map((x) => `${x.stationId}:${x.lineId}`).join()}|${nextAbv.map((x) => `${x.stationId}:${x.lineId}`).join()}|${nextCrowds.map((x) => `${x.stationId}:${x.lineId}`).join()}`;
+    if (key !== last.current.key) {
+      last.current.key = key;
+      setNearby(nextCirc);
+      setNearbyAbove(nextAbv);
+      setNearbyCrowds(nextCrowds);
+    }
+  });
 
   return (
     <>
@@ -323,16 +373,14 @@ function StationDetails({
           opacity={p.opacity}
         />
       ))}
-      {people.matrices.length > 0 && (
-        <instancedMesh
-          key={people.matrices.length}
-          ref={peopleRef}
-          args={[peopleGeo, undefined, people.matrices.length]}
-          castShadow
-        >
-          <meshLambertMaterial vertexColors />
-        </instancedMesh>
-      )}
+      <instancedMesh
+        ref={peopleRef}
+        args={[peopleGeo, undefined, MAX_COMMUTER_CAPACITY]}
+        frustumCulled={false}
+        castShadow
+      >
+        <meshLambertMaterial vertexColors />
+      </instancedMesh>
     </>
   );
 }

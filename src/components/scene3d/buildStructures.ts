@@ -287,51 +287,138 @@ export function stationPsdAndSignParts(stations: Station[], colors: Map<string, 
   return Object.values(parts);
 }
 
-const COMMUTER_SHIRTS = ["#3b82f6", "#ef4444", "#eab308", "#10b981", "#f97316", "#64748b", "#ec4899", "#f8fafc"];
+const COMMUTER_SHIRTS = [
+  "#1d4ed8",
+  "#dc2626",
+  "#059669",
+  "#d97706",
+  "#7c3aed",
+  "#0f766e",
+  "#334155",
+  "#be185d",
+  "#0284c7",
+  "#b45309",
+];
+
+const DOOR_CLUSTERS = [-58, -38, -18, 0, 18, 38, 58];
+
+export interface CommuterPoseSpec {
+  sx: number;
+  sy: number;
+  sz: number;
+  stationYaw: number;
+  c: number;
+  sn: number;
+  along0: number;
+  across: number;
+  yawFace: number;
+  scaleY: number;
+  walkSpeed: number; // m/s along platform axis (`0` when waiting in a door queue)
+}
+
+/** Deterministic ping-pong position and travel sign along a `[-span, span]` platform corridor. */
+export function walkerState(along0: number, speed: number, span: number, timeS: number): { along: number; dirSign: number } {
+  if (speed === 0) return { along: along0, dirSign: 1 };
+  const full = span * 2;
+  const raw = (((along0 + span + speed * timeS) % (full * 2)) + full * 2) % (full * 2);
+  const onFirstLeg = raw <= full;
+  return {
+    along: (onFirstLeg ? raw : full * 2 - raw) - span,
+    dirSign: onFirstLeg ? Math.sign(speed) : -Math.sign(speed),
+  };
+}
 
 /**
  * Deterministic low-poly waiting & walking commuters placed along safe platform lanes
- * (`circulationLayout.lanes`), scaling cleanly to 0 during night metro closure (`crowdScale = 0`).
+ * (`4.35–7.30 m` clear of ±3.8 m trains and inside baseline `8.2 m` decks), scaling to 0 during night curfew.
  */
-export function commuterTransforms(
+export function commuterLayout(
   stations: Station[],
   crowdScale = 1,
-  maxCount = 240,
-): { matrices: THREE.Matrix4[]; colors: THREE.Color[] } {
+  maxCount = 1800,
+): { specs: CommuterPoseSpec[]; matrices: THREE.Matrix4[]; colors: THREE.Color[] } {
+  const specs: CommuterPoseSpec[] = [];
   const matrices: THREE.Matrix4[] = [];
   const colors: THREE.Color[] = [];
-  if (crowdScale <= 0) return { matrices, colors };
-  const perStation = Math.max(2, Math.round(24 * Math.min(1, crowdScale)));
+  if (crowdScale <= 0) return { specs, matrices, colors };
+  const perStation = Math.max(8, Math.round(48 * Math.min(1, crowdScale)));
+  const halfSpan = (S.stationLength - 28) * 0.5;
+  const up = new THREE.Vector3(0, 1, 0);
 
   for (const s of stations) {
     if (matrices.length >= maxCount) break;
     const baseSeed = [...s.stationId].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+    const yaw = s.yaw ?? 0;
+    const [c, sn] = [Math.cos(yaw), Math.sin(yaw)];
     for (let i = 0; i < perStation && matrices.length < maxCount; i++) {
       const h = (Math.sin((baseSeed + i * 73) * 12.9898) * 43758.5453) % 1;
       const frac = h < 0 ? h + 1 : h;
       const h2 = (Math.sin((baseSeed + i * 199) * 78.233) * 43758.5453) % 1;
       const frac2 = h2 < 0 ? h2 + 1 : h2;
+      const h3 = (Math.sin((baseSeed + i * 313) * 39.425) * 43758.5453) % 1;
+      const frac3 = h3 < 0 ? h3 + 1 : h3;
 
       const side = i % 2 === 0 ? 1 : -1;
-      const along = (frac - 0.5) * (S.stationLength - 28);
-      // Keep cleanly outside ±4.6 m (well clear of ±3.8 m trains and tactile strip, inside clear lane).
-      const across = side * (4.85 + frac2 * 2.15);
-      const yawFace = (s.yaw ?? 0) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (frac - 0.5) * 0.6;
-      const [c, sn] = [Math.cos(s.yaw ?? 0), Math.sin(s.yaw ?? 0)];
-      const wx = s.position[0] + along * c - across * sn;
-      const wy = s.position[1] + S.platform.top;
-      const wz = s.position[2] - along * sn - across * c;
+      const role = i % 10; // 0..5 door queue, 6..8 corridor walkers, 9 bench/sign area
+      let along0: number;
+      let across: number;
+      let yawFace: number;
+      let walkSpeed = 0;
 
+      if (role <= 5) {
+        const cluster = DOOR_CLUSTERS[Math.floor(frac * DOOR_CLUSTERS.length) % DOOR_CLUSTERS.length];
+        along0 = Math.max(-halfSpan, Math.min(halfSpan, cluster + (frac2 - 0.5) * 5.2));
+        across = side * (4.38 + frac3 * 0.92);
+        yawFace = yaw + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (frac - 0.5) * 0.5;
+      } else if (role <= 8) {
+        along0 = (frac - 0.5) * (halfSpan * 2);
+        across = side * (5.55 + frac2 * 1.45);
+        const dirSign = i % 3 === 0 ? -1 : 1;
+        walkSpeed = dirSign * (0.85 + frac3 * 0.55);
+        yawFace = yaw + (dirSign > 0 ? 0 : Math.PI);
+      } else {
+        along0 = (frac - 0.5) * (halfSpan * 1.85);
+        across = side * (6.35 + frac2 * 0.90);
+        yawFace = yaw + (frac3 - 0.5) * Math.PI;
+      }
+
+      const scaleY = 0.95 + frac2 * 0.14;
+      const wx = s.position[0] + along0 * c - across * sn;
+      const wy = s.position[1] + S.platform.top;
+      const wz = s.position[2] - along0 * sn - across * c;
+
+      specs.push({
+        sx: s.position[0],
+        sy: wy,
+        sz: s.position[2],
+        stationYaw: yaw,
+        c,
+        sn,
+        along0,
+        across,
+        yawFace,
+        scaleY,
+        walkSpeed,
+      });
       matrices.push(
         new THREE.Matrix4().compose(
           new THREE.Vector3(wx, wy, wz),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawFace),
-          new THREE.Vector3(1, 0.94 + frac2 * 0.14, 1),
+          new THREE.Quaternion().setFromAxisAngle(up, yawFace),
+          new THREE.Vector3(1, scaleY, 1),
         ),
       );
       colors.push(new THREE.Color(COMMUTER_SHIRTS[(Math.abs(baseSeed) + i) % COMMUTER_SHIRTS.length]));
     }
   }
+  return { specs, matrices, colors };
+}
+
+export function commuterTransforms(
+  stations: Station[],
+  crowdScale = 1,
+  maxCount = 1800,
+): { matrices: THREE.Matrix4[]; colors: THREE.Color[] } {
+  const { matrices, colors } = commuterLayout(stations, crowdScale, maxCount);
   return { matrices, colors };
 }
 

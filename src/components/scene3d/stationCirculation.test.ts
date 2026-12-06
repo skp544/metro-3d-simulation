@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { STRUCTURE as S } from "../../constants/scene.ts";
-import { circulationLayout, commuterTransforms, stationDetailParts, stationParts, stationPsdAndSignParts } from "./buildStructures.ts";
+import { circulationLayout, commuterTransforms, stationDetailParts, stationParts, stationPsdAndSignParts, walkerState } from "./buildStructures.ts";
 
 const station = { stationId: "test", lineId: "red", stationType: "elevated", position: [0,12,0] as [number,number,number], yaw: 0 };
 const colors = new Map([["red", "#ff0000"]]);
@@ -57,10 +57,13 @@ test("PSDs, signage and station commuters clear train envelope and follow PSD li
     }
   }
   const open = commuterTransforms([pinkStn], 1);
-  assert.ok(open.matrices.length > 0);
+  assert.ok(open.matrices.length >= 40, "realistic commuter density across both station platforms");
   for (const m of open.matrices) {
     const b = new THREE.Box3(new THREE.Vector3(-0.2, 0, -0.25), new THREE.Vector3(0.2, 1.7, 0.25)).applyMatrix4(m);
     assert.ok(b.max.z < -3.8 || b.min.z > 3.8, "commuters stand behind platform edge clear of trains");
   }
+  const w0 = walkerState(0, 1.1, 76, 0);
+  const w1 = walkerState(0, 1.1, 76, 30);
+  assert.ok(w1.along > w0.along && w1.along <= 76 && walkerState(0, 1.1, 76, 100).dirSign === -1, "walkers traverse platform and reverse cleanly at ends");
   assert.equal(commuterTransforms([pinkStn], 0).matrices.length, 0);
 });
