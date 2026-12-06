@@ -1,0 +1,49 @@
+{
+  "qa": {
+    "verdict": "PASS",
+    "mesh_objects": 430,
+    "total_triangles": 8472,
+    "per_collection_triangles": {
+      "COL_meerut_CabFront": 2836,
+      "COL_meerut_Middle": 2800,
+      "COL_meerut_CabRear": 2836
+    },
+    "materials": [
+      "accent",
+      "cobalt",
+      "dark",
+      "glass",
+      "headlight",
+      "lensRed",
+      "orange",
+      "rubber",
+      "shell",
+      "steel",
+      "trimWhite",
+      "warn"
+    ],
+    "topology_valid": true,
+    "scale_applied": true,
+    "uv_present": true
+  },
+  "exports": [
+    {
+      "file": "public/models/meerut/meerut-cab.glb",
+      "bytes": 269472,
+      "nodes": 144,
+      "meshes": 143,
+      "materials": 11,
+      "animations": 0,
+      "triangles": 2836
+    },
+    {
+      "file": "public/models/meerut/meerut-middle.glb",
+      "bytes": 265792,
+      "nodes": 145,
+      "meshes": 144,
+      "materials": 10,
+      "animations": 0,
+      "triangles": 2800
+    }
+  ]
+}

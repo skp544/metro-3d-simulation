@@ -14,7 +14,7 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 | 5 | **Smooth viaduct/rail curve geometry** | `Done` | `geometry.ts`, `geometry.test.ts` | `geometry.test.ts` (5/5; steepest grade `3.43%`, total `823,880` tris `< 1M`), verified `curve-day.png` |
 | 6 | **Tunnel portals & ramp headwalls** | `Done` | `buildStructures.ts`, `Structures.tsx`, `buildStructures.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `buildStructures.test.ts` (11/11), `geometry.test.ts` (6/6), verified `portal-blue.png` |
 | 7 | **Station door animation & glowing train lights** | `Done` | `trainSim.ts`, `Trains.tsx`, `trainSim.test.ts` | `tsc -b`, `oxlint` (0/0), `vite build`, `trainSim.test.ts` (6/6), verified `station-doors-night.png` |
-| 8 | **Custom Blender models for Aqua & Meerut Metro** | `Planned` | Replace generic 3D Assets GLBs for `aqua` & `meerut_metro` with custom lightweight Blender GLBs | — |
+| 8 | **Custom Blender models for Aqua & Meerut Metro** | `Done` | `model-aqua-and-meerut.py`, `public/models/aqua/`, `public/models/meerut/`, `trainFleet.ts` | Blender QA pass (`2,840`/`2,896` Aqua, `2,836`/`2,800` Meerut), `trainFleet.test.ts` (2/2), verified `app-aqua-train.png` & `app-meerut-train.png` |
 | 9 | **Platform Screen Doors (PSDs), signage & station people** | `Planned` | Glass PSDs on Pink/Magenta/RRTS, physical station boards, instanced commuters using `circulationLayout` | — |
 | 10 | **Smooth road traffic & flyover bridges** | `Planned` | `UrbanLife.tsx` switched to `frameSimSeconds` + elevated road deck layers for OSM `bridge=yes` flyovers | — |
 
@@ -56,3 +56,7 @@ Approach: One item implemented, visually verified (`scripts/screenshot.mjs`), an
 - Added `doorOpen` (`0..1` smooth `2 s` open/close envelope while dwelling on revenue service) onto `TrainState` in `src/utils/trainSim.ts`, verified by unit tests in `trainSim.test.ts`.
 - Added 5 instanced detail layers in `src/components/scene3d/Trains.tsx` (zero Blender changes): glowing warm-white front headlights & upper LED destination boards, dusk/night/tunnel rail headlight beams, ruby-red rear cab tail lights, and animated sliding steel door leaves parting over warm interior doorway thresholds on the left-hand station platform side of every dwelling car.
 - Added shared-trunk headway staggering (`+headwayS/2`) and moving-block CBTC/ATP separation (`src/utils/trainSignalling.ts`, enabled via `signalling: true` in `MapPage.tsx`) maintaining `>= 260 m` headway across shared corridors (`rrts_main`, `rrts_duhai_depot`, `meerut_metro_main`, `blue_vaishali`, `green_kirti_nagar`, `pink_main`) and halting followers behind manually stopped leaders (`signalHoldBy` shown in `FollowCard` & `TrainControlManager`).
+
+### 8. Custom Blender Models for Aqua Line & Meerut Metro *(Done)*
+- Added `scripts/model-aqua-and-meerut.py` importing shared bogie/pantograph/QA primitives from `model-namo-bharat.py` to generate bespoke Aqua Line (`public/models/aqua/{aqua-cab,aqua-middle}.glb`, `2,840`/`2,896` tris) and Meerut Metro (`public/models/meerut/{meerut-cab,meerut-middle}.glb`, `2,836`/`2,800` tris) rolling stock, plus `.blend` sources, QA reports, and studio Cycles renders (`assets/trains/renders/{aqua,meerut}-*.png`).
+- Updated `src/components/scene3d/trainFleet.ts` to point `FLEETS.aqua` and `FLEETS.meerut_metro` at the new custom GLBs.
