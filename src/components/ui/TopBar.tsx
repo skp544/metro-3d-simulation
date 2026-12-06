@@ -4,10 +4,18 @@ import { PLACE_CATEGORIES } from "../../constants/places";
 import type { Network } from "../../data/loadNetwork";
 import { useMapStore, type Speed } from "../../store/useMapStore";
 import { formatIst, useSimNow } from "../../store/useSimNow";
+import { atmosphereAtIst, unixForIstTime } from "../../utils/daylight";
 import { ViewToggle } from "./ViewToggle";
 import { showLandmark } from "../../store/showLandmark";
 
 const SPEEDS: Speed[] = [1, 2, 4, 8];
+const TIME_PRESETS = [
+  { label: "Dawn", hour: 6, minute: 45 },
+  { label: "Day", hour: 12, minute: 30 },
+  { label: "Dusk", hour: 17, minute: 30 },
+  { label: "Night", hour: 21, minute: 30 },
+  { label: "23:45 Depot", hour: 23, minute: 45 },
+];
 
 /** Top bar in the reference's style: brand, search, view switch, simulation speed, live clock. */
 export function TopBar({ network }: { network: Network }) {
@@ -23,6 +31,7 @@ export function TopBar({ network }: { network: Network }) {
       <StationSearch network={network} />
       <ViewToggle />
       <SpeedControls />
+      <TimeOfDayControls />
       <LiveClock />
     </header>
   );
@@ -158,18 +167,45 @@ function SpeedControls() {
   );
 }
 
+function TimeOfDayControls() {
+  const { setSimUnixTime } = useMapStore();
+  return (
+    <div className="hidden shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5 xl:flex" role="group" aria-label="Time of day preview">
+      <button
+        type="button"
+        onClick={() => setSimUnixTime(Date.now() / 1000)}
+        className="rounded-full px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-white hover:text-slate-900"
+        title="Reset simulation clock to current live IST time"
+      >
+        Live
+      </button>
+      {TIME_PRESETS.map((p) => (
+        <button
+          key={p.label}
+          type="button"
+          onClick={() => setSimUnixTime(unixForIstTime(Date.now() / 1000, p.hour, p.minute))}
+          className="rounded-full px-2 py-1 text-[11px] text-slate-600 hover:bg-white hover:text-slate-900"
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function LiveClock() {
   const now = useSimNow(1000);
   const { playing, speed } = useMapStore();
   const live = playing && speed === 1;
+  const period = atmosphereAtIst(now).period;
   return (
     <div
       className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${live ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
-      title="Trains follow a simulated service pattern, not live DMRC positions"
+      title="Trains follow a simulated service pattern (23:30–05:30 IST depot stabling), not live DMRC positions"
     >
       <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-500" : "bg-amber-500"}`} />
       {playing ? `SIM ×${speed}` : "PAUSED"} {formatIst(now)}
-      <span className="hidden font-normal opacity-70 lg:inline">· simulated</span>
+      <span className="hidden font-normal opacity-75 lg:inline">· {period} (Winter)</span>
     </div>
   );
 }

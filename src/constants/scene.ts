@@ -30,6 +30,8 @@ export const PALETTE = {
   sleeper: "#8a857d", // concrete sleepers
   ballast: "#b3a896",
   rail: "#6e737a",
+  oheWire: "#3f4750",
+  oheMast: "#8c949c",
   platform: "#d9d4cb",
   edgeStrip: "#e2b31b",
   stationRoof: "#dfe8ee", // light glazing
@@ -75,6 +77,16 @@ export const STRUCTURE = {
   railHalfWidth: 0.09,
   ballastHalfWidth: 4.2,
   railTop: 0.8, // rail head above the track line; trains stand on it
+  // 25 kV AC Overhead Catenary (OHE): contact wire meets the pantograph collector strip; central portal masts sit between tracks.
+  ohe: {
+    contactHeight: 5.47, // railTop (0.80) + pantograph collector height (4.67)
+    messengerHeight: 6.55,
+    mastHeight: 6.9,
+    mastSpacing: 45,
+    dropperSpacing: 15,
+    wireHalfWidth: 0.032,
+    radius: 900,
+  },
   // Tunnels.
   tunnelHalfWidth: 6.5, // twin bored tunnels ≈ 13 m overall
   tunnelHalfHeight: 3.5,

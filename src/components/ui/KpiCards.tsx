@@ -26,18 +26,22 @@ export function KpiCards({
       interchanges: network.interchanges.features.length,
     };
   }, [network]);
-  const atStation = useMemo(
-    () =>
-      service.trains.filter(
-        (t) => service.stateAt(t, now, trainControls).atStationId,
-      ).length,
-    [service, now, trainControls],
-  );
+  const { atStation, inDepot } = useMemo(() => {
+    let stationCount = 0;
+    let depotCount = 0;
+    for (const t of service.trains) {
+      const st = service.stateAt(t, now, trainControls);
+      if (st.atStationId) stationCount++;
+      if (st.serviceMode === "depot") depotCount++;
+    }
+    return { atStation: stationCount, inDepot: depotCount };
+  }, [service, now, trainControls]);
 
   const playing = useMapStore((s) => s.playing);
   const held = service.trains.filter(
     (t) => trainControls[t.id]?.heldAtS != null,
   ).length;
+  const activeCount = Math.max(0, service.trains.length - inDepot - held);
 
   return (
     <div className="pointer-events-auto hidden gap-3 md:flex">
@@ -54,8 +58,12 @@ export function KpiCards({
       />
       <Kpi
         label="Trains running"
-        value={String(playing ? service.trains.length - held : 0)}
-        note={`${held} stopped · ${atStation} at a station · simulated${playing ? "" : " · paused"}`}
+        value={String(playing ? activeCount : 0)}
+        note={
+          inDepot > 0
+            ? `${inDepot} parked in depots (23:30–05:30) · simulated`
+            : `${held} stopped · ${atStation} at a station · simulated${playing ? "" : " · paused"}`
+        }
         accent
       />
     </div>

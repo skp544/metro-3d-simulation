@@ -1,5 +1,5 @@
 // Visual profiles only: service timing still comes from trainSim.
-// DMRC uses project-authored flat-front Indian Metro GLBs; regional fleets use generic CC0 assets.
+// Custom Blender GLBs supply DMRC, Namo Bharat RRTS, Noida Aqua Line, and Meerut Metro fleets.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { TRAIN } from "../../constants/scene.ts";
@@ -13,7 +13,6 @@ export interface Fleet {
   bodyHeight: number;
   livery?: Record<string, string>;
 }
-const dir = "/models/regional/";
 export const FLEETS: Record<string, Fleet> = {
   dmrc: {
     id: "dmrc",
@@ -33,14 +32,20 @@ export const FLEETS: Record<string, Fleet> = {
     livery: { shell: "#d5dce0", accent: "#ce242b", orange: "#f0631e" },
   },
   aqua: {
-    id: "aqua", models: [dir + "aqua-cab.glb", dir + "metro-middle.glb"], formation: [0, 1, 1, 0],
-    carLength: 21.6, carWidth: 3.2, bodyHeight: 3.9,
-    livery: { shell: "#e0e6e8", accent: "#14b9bf", warn: "#14b9bf" },
+    id: "aqua",
+    models: ["/models/aqua/aqua-cab.glb", "/models/aqua/aqua-middle.glb"],
+    formation: [0, 1, 1, 0],
+    carLength: TRAIN.carLength,
+    carWidth: TRAIN.carWidth,
+    bodyHeight: TRAIN.carHeight,
   },
   meerut_metro: {
-    id: "meerut_metro", models: [dir + "meerut-cab.glb", dir + "metro-middle.glb"], formation: [0, 1, 0],
-    carLength: 22, carWidth: 3.2, bodyHeight: 3.9,
-    livery: { shell: "#e3e7e9", accent: "#89cb38", warn: "#f1762c", steel: "#527fbd" },
+    id: "meerut_metro",
+    models: ["/models/meerut/meerut-cab.glb", "/models/meerut/meerut-middle.glb"],
+    formation: [0, 1, 0],
+    carLength: 22,
+    carWidth: 3.2,
+    bodyHeight: 3.9,
   },
 };
 

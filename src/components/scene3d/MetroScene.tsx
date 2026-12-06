@@ -18,6 +18,7 @@ import type { Service } from "../../utils/trainSim";
 import { City } from "./City";
 import { Landmarks } from "./Landmarks";
 import { buildScene3D } from "./geometry";
+import { buildDepots } from "./depots";
 import { RouteOverlay } from "./RouteOverlay";
 import { CameraRig, StationLabels, Sun, type View3D } from "./SceneRig";
 import { StationPoints } from "./StationPoints";
@@ -65,6 +66,7 @@ export function MetroScene({
   service: Service;
 }) {
   const scene = useMemo(() => buildScene3D(network), [network]);
+  const depots = useMemo(() => buildDepots(scene, service.trains), [scene, service.trains]);
   const playingGame = useExplorerStore(s => s.mode === "playing");
   const gameDetail = useExplorerStore(s => s.detail);
   const lightGame = playingGame && !gameDetail;
@@ -210,7 +212,6 @@ export function MetroScene({
         aria-label="3D view of the Delhi Metro network"
       >
         <color attach="background" args={[PALETTE.background]} />
-        <hemisphereLight args={[PALETTE.sky, PALETTE.bounce, 0.9]} />
         <SceneAtmosphere />
         <Sun />
         <MapControls
@@ -227,6 +228,7 @@ export function MetroScene({
           network={views.network}
           service={service}
           paths={scene.paths}
+          depots={depots}
         />}
         {!playingGame && <UndergroundWatcher paths={scene.paths} service={service} />}
         {!playingGame && <ExploreMovement />}
@@ -250,7 +252,7 @@ export function MetroScene({
           />
           <Landmarks data={network.landmarks} projection={scene.projection} />
         </Suspense>
-        <Structures scene={scene} colors={colors} near={near} />
+        <Structures scene={scene} colors={colors} near={near} depots={depots} />
         <Suspense fallback={null}>
           <Trains
             scene={scene}
@@ -258,6 +260,7 @@ export function MetroScene({
             colors={colors}
             stationNames={names}
             near={near}
+            depots={depots}
           />
         </Suspense>
         <StationLabels stations={scene.stations} names={names} near={near} />

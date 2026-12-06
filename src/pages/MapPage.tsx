@@ -11,6 +11,7 @@ import { TopBar } from "../components/ui/TopBar";
 import { UndergroundControls } from "../components/ui/UndergroundControls";
 import { LandmarkPanel } from "../components/ui/LandmarkPanel";
 import { showLandmark } from "../store/showLandmark";
+import { TRAIN } from "../constants/scene";
 import { loadNetwork, type Network } from "../data/loadNetwork";
 import { useMapStore } from "../store/useMapStore";
 import { buildService } from "../utils/trainSim";
@@ -34,7 +35,7 @@ export function MapPage() {
   const missions = useMemo(() => network ? buildMissions(network) : [], [network]);
   // One simulated service shared by the 3D trains, the KPI cards, the train list and station ETAs.
   const service = useMemo(
-    () => (network ? buildService(network.routes) : null),
+    () => (network ? buildService(network.routes, TRAIN, { nightCurfew: true, signalling: true }) : null),
     [network],
   );
 

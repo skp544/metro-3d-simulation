@@ -8,7 +8,9 @@ import type { CityManifest, CityTile, EnvironmentContext } from "../../data/city
 import type { Projection } from "../../utils/projection";
 import { landmarkExclusions } from "./buildCity";
 import { disposeCity, unpackCity, type BuiltCity, type CityBuildRequest, type CityBuildResponse } from "./cityGeometryTransfer";
-import { facadeTexture, waterTexture } from "./environmentTextures";
+import { facadeEmissiveTexture, facadeTexture, waterNormalTexture, waterTexture } from "./environmentTextures";
+import { atmosphereAtIst } from "../../utils/daylight";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import { citySelectionKey, selectCityTiles } from "../../utils/cityTiles";
 import { groundVisible, useMapStore } from "../../store/useMapStore";
 import { UrbanLife } from "./UrbanLife";
@@ -34,8 +36,40 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
   const last=useRef({time:0,key:""});
   const viewTarget=useRef(new THREE.Vector3());
   const showGround=useMapStore(groundVisible),showWater=useMapStore(s=>s.showWater);
-  const [facade,water]=useMemo(()=>[facadeTexture(),waterTexture()],[]);
-  const waterMap=useRef(water);
+  const [facade, facadeGlow, water, waterNormal] = useMemo(
+    () => [facadeTexture(), facadeEmissiveTexture(), waterTexture(), waterNormalTexture()],
+    [],
+  );
+  const wallMaterial = useMemo(
+    () =>
+      new THREE.MeshLambertMaterial({
+        map: facade,
+        emissiveMap: facadeGlow,
+        emissive: new THREE.Color("#ffd085"),
+        emissiveIntensity: 0,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+      }),
+    [facade, facadeGlow],
+  );
+  const waterMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: water,
+        normalMap: waterNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        vertexColors: true,
+        roughness: 0.16,
+        metalness: 0.42,
+        envMapIntensity: 1.35,
+        side: THREE.DoubleSide,
+      }),
+    [water, waterNormal],
+  );
+  const wallMatRef = useRef(wallMaterial);
+  const waterMatRef = useRef(waterMaterial);
+  const waterMap = useRef(water);
+  const waterNormalMap = useRef(waterNormal);
   const exclusions=useMemo(()=>landmarkExclusions(landmarks),[landmarks]);
   useEffect(()=>{
     const builder=new Worker(new URL("./cityGeometry.worker.ts",import.meta.url),{type:"module"});
@@ -55,9 +89,14 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
     loadEnvironment().then(e=>{if(active)setEnvironment(e);},(e:Error)=>{if(active)onStatus(`Surroundings unavailable: ${e.message}`);});
     return ()=>{active=false;};
   }, [onStatus]);
-  useEffect(()=>()=>{facade.dispose();water.dispose();},[facade,water]);
-  useFrame(({camera,controls})=>{
-    waterMap.current.offset.x=(performance.now()*.000009)%1;waterMap.current.offset.y=(performance.now()*.000003)%1;
+  useEffect(()=>()=>{facade.dispose();facadeGlow.dispose();water.dispose();waterNormal.dispose();wallMaterial.dispose();waterMaterial.dispose();},[facade,facadeGlow,water,waterNormal,wallMaterial,waterMaterial]);
+  useFrame(({camera,controls,clock})=>{
+    const s=useMapStore.getState();
+    const atm=atmosphereAtIst(frameSimSeconds(s,clock));
+    wallMatRef.current.emissiveIntensity=atm.nightFactor*0.65;
+    waterMatRef.current.color.set("#ffffff").lerp(atm.horizon, 0.28);
+    waterMap.current.offset.x=(performance.now()*.000011)%1;waterMap.current.offset.y=(performance.now()*.000005)%1;
+    waterNormalMap.current.offset.x=(performance.now()*.000018)%1;waterNormalMap.current.offset.y=(1-(performance.now()*.000007)%1);
     if(!environment||performance.now()-last.current.time<600)return;
     last.current.time=performance.now();const t=(controls as unknown as {target?:THREE.Vector3})?.target;if(!t)return;viewTarget.current.copy(t);
     const next=selectCityTiles(environment.manifest,projection,[t.x,t.z],camera.position.distanceTo(t)).slice(0,tileLimit);
@@ -85,11 +124,11 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
         {c.curbs&&<mesh geometry={c.curbs} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {c.roads&&<mesh geometry={c.roads} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {showWater&&c.banks&&<mesh geometry={c.banks}><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
-        {showWater&&c.water&&<mesh geometry={c.water} receiveShadow><meshPhongMaterial vertexColors map={water} shininess={70} specular="#abd5df" side={THREE.DoubleSide}/></mesh>}
+        {showWater&&c.water&&<mesh geometry={c.water} material={waterMaterial} receiveShadow />}
       </group>)}
       {showGround&&built.chunks.map((c) => (
         <group key={c.key}>
-          {showGround&&c.curbs&&<mesh geometry={c.curbs} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
+          {showGround&&c.curbs&&<mesh geometry={c.curbs} castShadow receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
           {showGround&&c.markings&&<mesh geometry={c.markings}><meshBasicMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
           {showGround&&c.roads && (
             <mesh geometry={c.roads} receiveShadow>
@@ -97,9 +136,7 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
             </mesh>
           )}
           {c.walls && (
-            <mesh geometry={c.walls} castShadow receiveShadow>
-              <meshLambertMaterial map={facade} vertexColors side={THREE.DoubleSide} />
-            </mesh>
+            <mesh geometry={c.walls} material={wallMaterial} castShadow receiveShadow />
           )}
           {c.roofs&&<mesh geometry={c.roofs} castShadow receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         </group>

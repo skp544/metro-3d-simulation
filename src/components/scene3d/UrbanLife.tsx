@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { simSeconds, useMapStore } from "../../store/useMapStore";
+import { useMapStore } from "../../store/useMapStore";
+import { atmosphereAtIst } from "../../utils/daylight";
+import { frameSimSeconds } from "../../utils/simulationClock";
 import { streetPose, type StreetPath } from "./buildCity";
 
-const CAR_LIMIT=180,LAMP_LIMIT=160;
+const CAR_LIMIT = 180;
+const LAMP_LIMIT = 160;
+const CAR_COLORS = ["#faf9ed", "#b7c9d4", "#e3b8a5", "#c6cbb8"].map((c) => new THREE.Color(c));
 const hash=(n:number)=>{const v=Math.sin(n*17.17+8.3)*43758.3;return v-Math.floor(v);};
 type Part={g:THREE.BufferGeometry;p:[number,number,number];c:string;rotation?:THREE.Euler};
 function merge(parts:Part[]){
@@ -35,15 +39,24 @@ function lamp(){return merge([
 
 /** Illustrative traffic and road-edge fixtures, placed only on mapped drivable streets. */
 export function UrbanLife({paths}:{paths:StreetPath[]}){
-  const refs=useRef<(THREE.InstancedMesh|null)[]>([]),lamps=useRef<THREE.InstancedMesh>(null);
+  const refs=useRef<(THREE.InstancedMesh|null)[]>([]),lamps=useRef<THREE.InstancedMesh>(null),bulbs=useRef<THREE.InstancedMesh>(null);
   const candidates=useRef<{paths:StreetPath[];source:StreetPath[];x:number;z:number;time:number}|null>(null);
   const geometries=useMemo(()=>[vehicle(0),vehicle(1),vehicle(2)],[]),pole=useMemo(()=>lamp(),[]);
-  useEffect(()=>()=>{geometries.forEach(g=>g.dispose());pole.dispose();},[geometries,pole]);
-  useFrame(({camera,controls})=>{
+  const bulbGeo=useMemo(()=>new THREE.SphereGeometry(0.32,8,6).translate(0,7.38,1.55),[]);
+  const bulbMat=useMemo(()=>new THREE.MeshBasicMaterial({color:"#ffd98a",transparent:true,opacity:0}),[]);
+  const bulbMatRef=useRef(bulbMat);
+  const tmp=useMemo(()=>({m:new THREE.Matrix4(),q:new THREE.Quaternion(),p:new THREE.Vector3(),s:new THREE.Vector3(1,1,1),e:new THREE.Euler(0,0,0,"YXZ")}),[]);
+  useEffect(()=>()=>{geometries.forEach(g=>g.dispose());pole.dispose();bulbGeo.dispose();bulbMat.dispose();},[geometries,pole,bulbGeo,bulbMat]);
+  useFrame(({camera,controls,clock})=>{
     const target=(controls as unknown as {target?:THREE.Vector3})?.target;if(!target)return;
+    const s=useMapStore.getState();
+    const t=frameSimSeconds(s,clock);
+    const night=atmosphereAtIst(t).nightFactor;
+    bulbMatRef.current.opacity=Math.min(1,night*1.15);
     const visible=camera.position.distanceTo(target)<2800;
     for(const ref of refs.current)if(ref)ref.visible=visible;
     if(lamps.current)lamps.current.visible=visible;
+    if(bulbs.current)bulbs.current.visible=visible&&night>0.08;
     if(!visible)return;
     let local=candidates.current;
     if(!local||local.source!==paths||performance.now()-local.time>800||Math.hypot(local.x-target.x,local.z-target.z)>200){
@@ -56,23 +69,33 @@ export function UrbanLife({paths}:{paths:StreetPath[]}){
         for(const p of nearby.filter(p=>p.width>=6))for(let d=15;d<p.length&&count<LAMP_LIMIT;d+=60){
           const pose=streetPose(p,d,count%2?1:-1,p.width/2+.8);
           if(Math.hypot(pose.position[0]-target.x,pose.position[2]-target.z)>800)continue;
-          const m=new THREE.Matrix4().compose(new THREE.Vector3(...pose.position),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),pose.yaw),new THREE.Vector3(1,1,1));mesh.setMatrixAt(count++,m);
+          const m=new THREE.Matrix4().compose(new THREE.Vector3(...pose.position),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),pose.yaw),new THREE.Vector3(1,1,1));
+          mesh.setMatrixAt(count,m);
+          if(bulbs.current)bulbs.current.setMatrixAt(count,m);
+          count++;
         }
         mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
+        if(bulbs.current){bulbs.current.count=count;bulbs.current.instanceMatrix.needsUpdate=true;}
       }
     }
-    const counts=[0,0,0],seconds=simSeconds(useMapStore.getState());
+    const counts=[0,0,0];
     for(const p of local.paths){
       const id=Number(p.id.split('/')[1]),number=Math.min(5,Math.max(1,Math.floor(p.length/110)));
+      const slotSpan=p.length/number;
       for(let i=0;i<number;i++){
         const seed=id+i*97,type=p.width>=7&&hash(seed)>.91?1:hash(seed)>.67?2:0,direction=p.oneway||i%2===0?1:-1;
         if(counts[type]>=CAR_LIMIT/3)continue;
-        const distance=((seconds*(7+hash(seed+1)*5)+hash(seed+2)*p.length)%p.length);
+        const speed=type===1?9:7+hash(seed+1)*5;
+        const distance=(t*speed+i*slotSpan+hash(seed+2)*slotSpan*0.4)%p.length;
         const pose=streetPose(p,direction>0?distance:p.length-distance,direction);
         if(Math.hypot(pose.position[0]-target.x,pose.position[2]-target.z)>1100)continue;
         const mesh=refs.current[type];if(!mesh)continue;
-        mesh.setMatrixAt(counts[type],new THREE.Matrix4().compose(new THREE.Vector3(...pose.position),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),pose.yaw),new THREE.Vector3(1,1,1)));
-        if(type===0)mesh.setColorAt(counts[type],new THREE.Color(["#faf9ed","#b7c9d4","#e3b8a5","#c6cbb8"][Math.floor(hash(seed+5)*4)]));counts[type]++;
+        tmp.p.set(...pose.position);
+        tmp.q.setFromEuler(tmp.e.set(0,pose.yaw,pose.pitch,"YXZ"));
+        tmp.m.compose(tmp.p,tmp.q,tmp.s);
+        mesh.setMatrixAt(counts[type],tmp.m);
+        if(type===0)mesh.setColorAt(counts[type],CAR_COLORS[Math.floor(hash(seed+5)*CAR_COLORS.length)]);
+        counts[type]++;
       }
     }
     refs.current.forEach((m,i)=>{if(m){m.count=counts[i];m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}});
@@ -80,5 +103,6 @@ export function UrbanLife({paths}:{paths:StreetPath[]}){
   return <>
     {geometries.map((g,i)=><instancedMesh key={i} ref={r=>{refs.current[i]=r;}} args={[g,undefined,CAR_LIMIT/3]} frustumCulled={false} castShadow><meshLambertMaterial vertexColors/></instancedMesh>)}
     <instancedMesh ref={lamps} args={[pole,undefined,LAMP_LIMIT]} frustumCulled={false} castShadow><meshLambertMaterial vertexColors/></instancedMesh>
+    <instancedMesh ref={bulbs} args={[bulbGeo,bulbMat,LAMP_LIMIT]} frustumCulled={false} />
   </>;
 }

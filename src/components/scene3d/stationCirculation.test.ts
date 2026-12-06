@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { STRUCTURE as S } from "../../constants/scene.ts";
-import { circulationLayout, stationDetailParts, stationParts } from "./buildStructures.ts";
+import { circulationLayout, commuterTransforms, stationDetailParts, stationParts, stationPsdAndSignParts } from "./buildStructures.ts";
 
 const station = { stationId: "test", lineId: "red", stationType: "elevated", position: [0,12,0] as [number,number,number], yaw: 0 };
 const colors = new Map([["red", "#ff0000"]]);
@@ -41,4 +41,26 @@ test("circulation: shared stations retain baseline platform width; no invented s
   const platform=parts.find(p=>p.key==="platform")!;
   assert.equal(platform.matrices.length,2);
   for (const m of platform.matrices) { const b=unit.clone().applyMatrix4(m); assert.ok(Math.abs(b.min.z)<=S.platform.outer+.001 && Math.abs(b.max.z)<=S.platform.outer+.001); }
+});
+
+test("PSDs, signage and station commuters clear train envelope and follow PSD line rules", () => {
+  const pinkStn = { ...station, stationId: "stn_pink_test", lineId: "pink" };
+  const redParts = stationPsdAndSignParts([station], colors);
+  const pinkParts = stationPsdAndSignParts([pinkStn], new Map([["pink", "#e56199"]]));
+  assert.equal(redParts.some((p) => p.key === "psdGlass"), false);
+  assert.equal(pinkParts.some((p) => p.key === "psdGlass"), true);
+  assert.equal(pinkParts.some((p) => p.key === "signFace"), true);
+  for (const p of pinkParts) {
+    for (const m of p.matrices) {
+      const b = unit.clone().applyMatrix4(m);
+      assert.ok(b.max.z < -3.8 || b.min.z > 3.8, `${p.key} must clear +-3.8 m trains`);
+    }
+  }
+  const open = commuterTransforms([pinkStn], 1);
+  assert.ok(open.matrices.length > 0);
+  for (const m of open.matrices) {
+    const b = new THREE.Box3(new THREE.Vector3(-0.2, 0, -0.25), new THREE.Vector3(0.2, 1.7, 0.25)).applyMatrix4(m);
+    assert.ok(b.max.z < -3.8 || b.min.z > 3.8, "commuters stand behind platform edge clear of trains");
+  }
+  assert.equal(commuterTransforms([pinkStn], 0).matrices.length, 0);
 });

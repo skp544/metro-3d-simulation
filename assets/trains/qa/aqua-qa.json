@@ -1,0 +1,48 @@
+{
+  "qa": {
+    "verdict": "PASS",
+    "mesh_objects": 444,
+    "total_triangles": 8576,
+    "per_collection_triangles": {
+      "COL_aqua_CabFront": 2840,
+      "COL_aqua_Middle": 2896,
+      "COL_aqua_CabRear": 2840
+    },
+    "materials": [
+      "accent",
+      "dark",
+      "glass",
+      "headlight",
+      "lensRed",
+      "rubber",
+      "shell",
+      "steel",
+      "tealDeep",
+      "trimWhite",
+      "warn"
+    ],
+    "topology_valid": true,
+    "scale_applied": true,
+    "uv_present": true
+  },
+  "exports": [
+    {
+      "file": "public/models/aqua/aqua-cab.glb",
+      "bytes": 271292,
+      "nodes": 147,
+      "meshes": 146,
+      "materials": 10,
+      "animations": 0,
+      "triangles": 2840
+    },
+    {
+      "file": "public/models/aqua/aqua-middle.glb",
+      "bytes": 277352,
+      "nodes": 153,
+      "meshes": 152,
+      "materials": 9,
+      "animations": 0,
+      "triangles": 2896
+    }
+  ]
+}

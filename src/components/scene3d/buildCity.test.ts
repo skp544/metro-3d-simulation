@@ -100,5 +100,12 @@ test("streets: left-hand traffic follows real bends, reverse lanes stay separate
   const bridge=streetPath([[0,0],[500,0]],{...p,bridge:true},identity.project);
   assert.equal(bridge.points[0][1],.22);assert.equal(bridge.points.at(-1)![1],.22);
   assert.ok(streetPose(bridge,250,1,0).position[1]>6,"even a two-node mapped bridge has an elevated deck");
+  assert.ok(streetPose(bridge,60,1,0).pitch>0.03,"uphill bridge ramp pitch tilts forward upward");
+  assert.ok(streetPose(bridge,440,1,0).pitch<-0.03,"downhill bridge ramp pitch tilts downward");
   for(let i=1;i<bridge.points.length;i++)assert.ok(Math.abs(bridge.points[i][1]-bridge.points[i-1][1])/(bridge.distances[i]-bridge.distances[i-1])<=.05001);
+  // Flyover geometry produces bridge piers and parapets inside curbs mesh.
+  const bridgeCity = empty();
+  bridgeCity.roads.features = [{ type: "Feature", properties: { ...p, bridge: true }, geometry: { type: "LineString", coordinates: [[0, 0], [500, 0]] } }];
+  const builtBridge = buildCity(bridgeCity, identity);
+  assert.ok(builtBridge.chunks[0].curbs!.getAttribute("position").count > 60, "flyover piers and side parapets built");
 });

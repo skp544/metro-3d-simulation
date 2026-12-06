@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { PALETTE, STRUCTURE as S, VERTICAL_EXAGGERATION as VE } from "../../constants/scene.ts";
 import type { InfraType, StationType } from "../../data/types.ts";
-import type { Scene3DData } from "./geometry.ts";
+import { leftNormals, type Scene3DData } from "./geometry.ts";
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -47,6 +47,8 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
   const half = S.trackSpacing / 2;
   const tracks = runs.flatMap((r) => [half, -half].map((d) => offsetPath(r.points, d)));
   const rails = tracks.flatMap((t) => [S.railHalfGauge, -S.railHalfGauge].map((d) => ({ points: offsetPath(t, d), color: plain })));
+  const oheRunPoints = runs.filter((r) => r.type !== "underground").map((r) => r.points);
+  const oheTracks = oheRunPoints.flatMap((pts) => [half, -half].map((d) => offsetPath(pts, d)));
 
   const stations = scene.stations.filter(
     (s) => f.showStations && s.lineId !== null && !f.hiddenLines.includes(s.lineId) && !f.hiddenStationTypes.includes(s.stationType as StationType),
@@ -57,6 +59,8 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
   const sharedIds = new Set(scene.stations.filter(s => s.lineId && scene.stations.filter(o => o.stationId === s.stationId && o.lineId).length > 1).map(s => s.stationId));
   const deckBottom = S.deckSlab + S.girderDepth + S.pierCap.depth;
   const piers = showElevated ? pillarMatrices(above.map((s) => s.points), S.pillarSpacing, S.pillarSize, deckBottom, level) : [];
+
+  const rampInfra = showUnderground ? tunnelPortalsAndRamps(paths, colors) : { rampWalls: null, portalConcrete: [], portalFascias: [], portalFasciaColors: [] };
 
   return {
     // Viaduct, drawn at every distance.
@@ -80,11 +84,18 @@ export function buildStructures(scene: Scene3DData, colors: Map<string, string>,
     tracks,
     ballast: extrudeRect(runs.filter((r) => r.type === "at_grade" || r.type === "unknown").map((r) => ({ points: r.points, color: plain })), S.ballastHalfWidth, -0.15, S.sleeper.top - 0.08, upper),
     rails: extrudeRect(rails, S.railHalfWidth, S.sleeper.top, S.railTop, upper),
+    oheRuns: oheRunPoints,
+    oheTracks,
+    oheContactWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth, S.ohe.contactHeight - 0.03, S.ohe.contactHeight + 0.03, upper),
+    oheMessengerWire: extrudeRect(oheTracks.map((points) => ({ points, color: plain })), S.ohe.wireHalfWidth * 0.8, S.ohe.messengerHeight - 0.025, S.ohe.messengerHeight + 0.025, upper),
     // Stations.
+    aboveStations,
     aboveParts: stationParts(aboveStations, colors, sharedIds),
     circulationStations: aboveStations.filter(s => !sharedIds.has(s.stationId) && hasCirculation(s)),
     belowStations: belowStations.map((s) => boxMatrix(s.position, s.yaw!, S.stationLength, S.stationHalfWidth, -S.stationBelowTrack * VE, S.stationAboveTrack * VE)),
     belowStationIds: belowStations.map((s) => s.stationId),
+    // Underground ramp retaining U-trough walls and concrete portal headwalls.
+    ...rampInfra,
   };
 }
 
@@ -222,6 +233,108 @@ export function stationDetailParts(stations: Station[]): StationPart[] {
   return Object.values(parts);
 }
 
+/** Metro/RRTS networks equipped with platform screen doors on elevated/at-grade platforms. */
+export const PSD_LINES = new Set(["pink", "magenta", "rrts", "meerut_metro", "aqua", "airport_express"]);
+
+/**
+ * Nearby platform furniture: half-height glass Platform Screen Doors (on PSD lines) and overhead
+ * backlit platform signage hanging under the station roof, keeping the ±3.8 m train corridor clear.
+ */
+export function stationPsdAndSignParts(stations: Station[], colors: Map<string, string>): StationPart[] {
+  const { platform: P, roof: R, stationLength: L } = S;
+  const parts: Record<string, StationPart> = {};
+  const add = (key: string, color: string, s: Station, o: LocalBox, opacity?: number, instanceColor?: THREE.Color) => {
+    const p = (parts[key] ??= {
+      key,
+      shape: "box",
+      color,
+      matrices: [],
+      ids: [],
+      opacity,
+      ...(instanceColor && { colors: [] }),
+    });
+    p.matrices.push(localBox(s.position, s.yaw!, o));
+    p.ids.push(s.stationId);
+    if (instanceColor) p.colors!.push(instanceColor);
+  };
+
+  for (const s of stations) {
+    const lineColor = new THREE.Color(colors.get(s.lineId!) ?? "#3b82f6");
+    const hasPsd = s.lineId ? PSD_LINES.has(s.lineId) : false;
+    for (const side of [1, -1]) {
+      // Half-height glass PSDs sit cleanly at ±3.88 m, leaving ±3.8 m train clearance & 3 m walking lane clear.
+      if (hasPsd) {
+        const psdAcross = side * 3.88;
+        add("psdBase", PALETTE.column, s, { across: psdAcross, length: L - 16, halfWidth: 0.04, bottom: P.top, top: P.top + 0.12 });
+        add("psdTopRail", PALETTE.column, s, { across: psdAcross, length: L - 16, halfWidth: 0.04, bottom: P.top + 1.50, top: P.top + 1.58 });
+        add("psdGlass", "#b8dce8", s, { across: psdAcross, length: L - 16, halfWidth: 0.025, bottom: P.top + 0.12, top: P.top + 1.50 }, 0.42);
+        for (let along = -72; along <= 72; along += 12) {
+          add("psdPost", PALETTE.oheMast, s, { along, across: psdAcross, length: 0.12, halfWidth: 0.045, bottom: P.top, top: P.top + 1.60 });
+        }
+      }
+
+      // Overhead hanging platform name & line indicator boards under the roof.
+      for (const along of [-42, 0, 42]) {
+        const signAcross = side * 5.85;
+        add("signFrame", "#1f2937", s, { along, across: signAcross, length: 4.4, halfWidth: 0.12, bottom: R.eave - 1.15, top: R.eave - 0.35 });
+        add("signFace", "#f8fafc", s, { along, across: signAcross, length: 4.1, halfWidth: 0.14, bottom: R.eave - 1.05, top: R.eave - 0.45 });
+        add("signBand", "#ffffff", s, { along, across: signAcross, length: 4.4, halfWidth: 0.145, bottom: R.eave - 0.39, top: R.eave - 0.28 }, undefined, lineColor);
+        add("signPole", PALETTE.column, s, { along: along - 1.7, across: signAcross, length: 0.07, halfWidth: 0.04, bottom: R.eave - 0.35, top: R.eave + 0.25 });
+        add("signPole", PALETTE.column, s, { along: along + 1.7, across: signAcross, length: 0.07, halfWidth: 0.04, bottom: R.eave - 0.35, top: R.eave + 0.25 });
+      }
+    }
+  }
+  return Object.values(parts);
+}
+
+const COMMUTER_SHIRTS = ["#3b82f6", "#ef4444", "#eab308", "#10b981", "#f97316", "#64748b", "#ec4899", "#f8fafc"];
+
+/**
+ * Deterministic low-poly waiting & walking commuters placed along safe platform lanes
+ * (`circulationLayout.lanes`), scaling cleanly to 0 during night metro closure (`crowdScale = 0`).
+ */
+export function commuterTransforms(
+  stations: Station[],
+  crowdScale = 1,
+  maxCount = 240,
+): { matrices: THREE.Matrix4[]; colors: THREE.Color[] } {
+  const matrices: THREE.Matrix4[] = [];
+  const colors: THREE.Color[] = [];
+  if (crowdScale <= 0) return { matrices, colors };
+  const perStation = Math.max(2, Math.round(24 * Math.min(1, crowdScale)));
+
+  for (const s of stations) {
+    if (matrices.length >= maxCount) break;
+    const baseSeed = [...s.stationId].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+    for (let i = 0; i < perStation && matrices.length < maxCount; i++) {
+      const h = (Math.sin((baseSeed + i * 73) * 12.9898) * 43758.5453) % 1;
+      const frac = h < 0 ? h + 1 : h;
+      const h2 = (Math.sin((baseSeed + i * 199) * 78.233) * 43758.5453) % 1;
+      const frac2 = h2 < 0 ? h2 + 1 : h2;
+
+      const side = i % 2 === 0 ? 1 : -1;
+      const along = (frac - 0.5) * (S.stationLength - 28);
+      // Keep cleanly outside ±4.6 m (well clear of ±3.8 m trains and tactile strip, inside clear lane).
+      const across = side * (4.85 + frac2 * 2.15);
+      const yawFace = (s.yaw ?? 0) + (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) + (frac - 0.5) * 0.6;
+      const [c, sn] = [Math.cos(s.yaw ?? 0), Math.sin(s.yaw ?? 0)];
+      const wx = s.position[0] + along * c - across * sn;
+      const wy = s.position[1] + S.platform.top;
+      const wz = s.position[2] - along * sn - across * c;
+
+      matrices.push(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(wx, wy, wz),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawFace),
+          new THREE.Vector3(1, 0.94 + frac2 * 0.14, 1),
+        ),
+      );
+      colors.push(new THREE.Color(COMMUTER_SHIRTS[(Math.abs(baseSeed) + i) % COMMUTER_SHIRTS.length]));
+    }
+  }
+  return { matrices, colors };
+}
+
 export interface LocalBox {
   along?: number; // metres along the station's axis (yaw direction)
   across?: number; // metres to its left (+) or right (−)
@@ -253,42 +366,87 @@ export function localBox(position: V3, yaw: number, { along = 0, across = 0, len
  */
 export function sleeperMatrices(tracks: V3[][], centre: [number, number], radius: number, spacing = S.sleeper.spacing, max = 40_000): THREE.Matrix4[] {
   const out: THREE.Matrix4[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
   const size = new THREE.Vector3(S.sleeper.width, S.sleeper.top - S.sleeper.bottom, S.sleeper.length);
-  const [cx, cz] = centre;
-  const r2 = radius * radius;
-  for (const t of tracks) {
-    let next = 0; // distance along this track of the next sleeper
-    let walked = 0; // distance along this track to the start of segment i
-    for (let i = 1; i < t.length && out.length < max; i++) {
-      const [a, b] = [t[i - 1], t[i]];
-      const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
-      const seg = Math.hypot(dx, dz);
-      // Closest point of the segment to the centre: skip the whole segment if it is outside the radius.
-      const k = seg > 0 ? Math.min(1, Math.max(0, ((cx - a[0]) * dx + (cz - a[2]) * dz) / (seg * seg))) : 0;
-      if ((a[0] + k * dx - cx) ** 2 + (a[2] + k * dz - cz) ** 2 < r2) {
-        const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-dz, dx));
-        for (; next <= walked + seg && out.length < max; next += spacing) {
-          const u = seg > 0 ? (next - walked) / seg : 0;
-          const [x, y, z] = [a[0] + u * dx, a[1] + u * (b[1] - a[1]), a[2] + u * dz];
-          if ((x - cx) ** 2 + (z - cz) ** 2 < r2) out.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + (S.sleeper.bottom + S.sleeper.top) / 2, z), q, size));
-        }
-      }
-      walked += seg;
-      if (next < walked) next += Math.ceil((walked - next) / spacing) * spacing; // keep the spacing across skipped segments
-    }
-  }
+  walkAlongPaths(tracks, centre, radius, spacing, max, (x, y, z, q) => {
+    out.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + (S.sleeper.bottom + S.sleeper.top) / 2, z), q, size));
+  });
   return out;
 }
 
-/** Horizontal unit normals to the left of travel at each point (averaged over the neighbouring segments). */
-function leftNormals(points: V3[]): [number, number][] {
-  return points.map((_, i) => {
-    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
-    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
-    const len = Math.hypot(dx, dz) || 1;
-    return [dz / len, -dx / len];
+/**
+ * Nearby 25 kV AC OHE hardware: central portal masts with dual cantilever arms between tracks,
+ * plus vertical dropper hangers connecting messenger and contact wires over each track.
+ */
+export function ohePortalMatrices(
+  runs: V3[][],
+  tracks: V3[][],
+  centre: [number, number],
+  radius = S.ohe.radius,
+  mastSpacing = S.ohe.mastSpacing,
+  dropperSpacing = S.ohe.dropperSpacing,
+  maxMasts = 4_000,
+  maxDroppers = 12_000,
+) {
+  const masts: THREE.Matrix4[] = [];
+  const cantilevers: THREE.Matrix4[] = [];
+  const steadyArms: THREE.Matrix4[] = [];
+  const droppers: THREE.Matrix4[] = [];
+
+  const mastSize = new THREE.Vector3(0.22, S.ohe.mastHeight, 0.22);
+  const armSpan = S.trackSpacing + 0.6;
+  const cantileverSize = new THREE.Vector3(0.14, 0.14, armSpan);
+  const steadySize = new THREE.Vector3(0.08, 0.08, S.trackSpacing + 0.35);
+  const dropperH = S.ohe.messengerHeight - S.ohe.contactHeight;
+  const dropperSize = new THREE.Vector3(0.045, dropperH, 0.045);
+
+  walkAlongPaths(runs, centre, radius, mastSpacing, maxMasts, (x, y, z, q) => {
+    masts.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.mastHeight / 2, z), q, mastSize));
+    cantilevers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.messengerHeight + 0.08, z), q, cantileverSize));
+    steadyArms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.contactHeight + 0.08, z), q, steadySize));
   });
+
+  walkAlongPaths(tracks, centre, radius, dropperSpacing, maxDroppers, (x, y, z, q) => {
+    droppers.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + S.ohe.contactHeight + dropperH / 2, z), q, dropperSize));
+  });
+
+  return { masts, cantilevers, steadyArms, droppers };
+}
+
+function walkAlongPaths(
+  paths: V3[][],
+  centre: [number, number],
+  radius: number,
+  spacing: number,
+  max: number,
+  visit: (x: number, y: number, z: number, q: THREE.Quaternion) => void,
+) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const [cx, cz] = centre;
+  const r2 = radius * radius;
+  let count = 0;
+  for (const t of paths) {
+    let next = 0;
+    let walked = 0;
+    for (let i = 1; i < t.length && count < max; i++) {
+      const [a, b] = [t[i - 1], t[i]];
+      const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+      const seg = Math.hypot(dx, dz);
+      const k = seg > 0 ? Math.min(1, Math.max(0, ((cx - a[0]) * dx + (cz - a[2]) * dz) / (seg * seg))) : 0;
+      if ((a[0] + k * dx - cx) ** 2 + (a[2] + k * dz - cz) ** 2 < r2) {
+        const q = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-dz, dx));
+        for (; next <= walked + seg && count < max; next += spacing) {
+          const u = seg > 0 ? (next - walked) / seg : 0;
+          const [x, y, z] = [a[0] + u * dx, a[1] + u * (b[1] - a[1]), a[2] + u * dz];
+          if ((x - cx) ** 2 + (z - cz) ** 2 < r2) {
+            visit(x, y, z, q);
+            count++;
+          }
+        }
+      }
+      walked += seg;
+      if (next < walked) next += Math.ceil((walked - next) / spacing) * spacing;
+    }
+  }
 }
 
 /** The path moved `d` metres sideways (left of travel when positive), at the same heights. */
@@ -389,4 +547,144 @@ export function boxMatrix(position: V3, yaw: number, length: number, halfWidth: 
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
     new THREE.Vector3(length, top - bottom, halfWidth * 2),
   );
+}
+
+/**
+ * Tunnel portal headwalls (where track descends to `portalY`) and concrete retaining U-trough
+ * walls flanking cut-and-cover ramp transitions between surface and portal.
+ */
+export function tunnelPortalsAndRamps(
+  paths: Scene3DData["paths"],
+  colors: Map<string, string>,
+  portalY = -4.2 * VE,
+) {
+  const seen = new Set<string>();
+  const portalConcrete: THREE.Matrix4[] = [];
+  const portalFascias: THREE.Matrix4[] = [];
+  const portalFasciaColors: THREE.Color[] = [];
+  const rampWallSpans: V3[][] = [];
+
+  for (const p of paths) {
+    const pts = p.points;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const da = a[1] - portalY;
+      const db = b[1] - portalY;
+      if (da === 0 || (da > 0 && db > 0) || (da < 0 && db < 0)) continue;
+
+      const t = da / (da - db);
+      const px = a[0] + t * (b[0] - a[0]);
+      const pz = a[2] + t * (b[2] - a[2]);
+      const key = `${Math.round(px / 22)},${Math.round(pz / 22)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      // Outward vector points from underground (lower y) toward open surface ramp (higher y).
+      const outSign = b[1] > a[1] ? 1 : -1;
+      const dx = (b[0] - a[0]) * outSign;
+      const dz = (b[2] - a[2]) * outSign;
+      const yaw = Math.atan2(-dz, dx);
+      const portalPos: V3 = [px, 0, pz];
+
+      // Side piers flank track envelope; top lintel clears messenger wire (6.55 m above track => +2.35 m at portalY = -4.2).
+      for (const side of [-1, 1]) {
+        portalConcrete.push(
+          localBox(portalPos, yaw, {
+            along: 0,
+            across: side * (S.deckHalfWidth + 0.55),
+            length: 7.5,
+            halfWidth: 0.65,
+            bottom: portalY,
+            top: 4.1,
+          }),
+        );
+      }
+      // Concrete portal headwall arch & rear tunnel crown hood.
+      portalConcrete.push(
+        localBox(portalPos, yaw, {
+          along: -1.6,
+          across: 0,
+          length: 10.2,
+          halfWidth: S.deckHalfWidth + 1.15,
+          bottom: 2.52,
+          top: 4.1,
+        }),
+      );
+      portalFascias.push(
+        localBox(portalPos, yaw, {
+          along: 3.35,
+          across: 0,
+          length: 0.45,
+          halfWidth: S.deckHalfWidth + 1.22,
+          bottom: 3.15,
+          top: 3.82,
+        }),
+      );
+      portalFasciaColors.push(new THREE.Color(colors.get(p.lineId) ?? "#3b82f6"));
+
+      // Collect the contiguous descending ramp trough from surface (~+1.8 m) down into the portal.
+      const step = outSign; // walk towards surface along the ramp
+      const ramp: V3[] = [[px, portalY, pz]];
+      for (let k = step > 0 ? i : i - 1; k >= 0 && k < pts.length; k += step) {
+        ramp.push(pts[k]);
+        if (pts[k][1] > 1.8 * VE || Math.hypot(pts[k][0] - px, pts[k][2] - pz) > 220) break;
+      }
+      if (ramp.length >= 2) {
+        if (step < 0) ramp.reverse();
+        rampWallSpans.push(ramp);
+      }
+    }
+  }
+
+  // Sweep left/right retaining walls whose top stays above ground curb height (+1.05 m) down to the descending track slab.
+  const rampWalls = extrudeRetainingWalls(rampWallSpans);
+  return { rampWalls, portalConcrete, portalFascias, portalFasciaColors };
+}
+
+function extrudeRetainingWalls(spans: V3[][]): THREE.BufferGeometry | null {
+  if (!spans.length) return null;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const w = S.parapetHalfThickness + 0.08;
+  const edgeOffset = S.deckHalfWidth - S.parapetHalfThickness;
+  const pushWallSide = (wallPts: V3[]) => {
+    const left = leftNormals(wallPts);
+    const bot = (i: number) => wallPts[i][1] - S.deckSlab;
+    const top = (i: number) => Math.max(wallPts[i][1] + S.parapetHeight, 1.05);
+    const corner = (i: number, side: 1 | -1, y: number): V3 => [
+      wallPts[i][0] + side * left[i][0] * w,
+      y,
+      wallPts[i][2] + side * left[i][1] * w,
+    ];
+    const faces: [(i: number) => V3, (i: number) => V3][] = [
+      [(i) => corner(i, 1, top(i)), (i) => corner(i, -1, top(i))],
+      [(i) => corner(i, 1, bot(i)), (i) => corner(i, 1, top(i))],
+      [(i) => corner(i, -1, top(i)), (i) => corner(i, -1, bot(i))],
+    ];
+    for (const [e0, e1] of faces) {
+      const base = pos.length / 3;
+      for (let i = 0; i < wallPts.length; i++) {
+        pos.push(...e0(i), ...e1(i));
+        col.push(1, 1, 1, 1, 1, 1);
+      }
+      for (let i = 0; i < wallPts.length - 1; i++) {
+        const [a, b, c, d] = [base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 3];
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+  };
+  for (const span of spans) {
+    if (span.length < 2) continue;
+    pushWallSide(offsetPath(span, edgeOffset));
+    pushWallSide(offsetPath(span, -edgeOffset));
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
