@@ -30,7 +30,7 @@ test("real dataset passes", async () => {
   assert.equal(r.summary.errors, 0, JSON.stringify(r.issues.filter((i) => i.severity === "error"), null, 1));
   assert.equal(r.issues.filter(i => i.code === "NEARBY_STATIONS").length, 0);
   const walks = r.issues.filter(i => i.code === "WALKING_TRANSFER");
-  assert.equal(walks.length, 5);
+  assert.equal(walks.length, 6);
   assert.ok(walks.every(i => i.severity === "info" && i.message.includes("estimated") && i.message.includes("schematic")));
 });
 
@@ -59,7 +59,7 @@ test("a reversed walking connection still resolves the nearby pair", async () =>
     f.geometry.coordinates.reverse();
   });
   assert.equal(r.summary.errors, 0);
-  assert.equal(r.issues.filter(i => i.code === "WALKING_TRANSFER").length, 5);
+  assert.equal(r.issues.filter(i => i.code === "WALKING_TRANSFER").length, 6);
   assert.ok(!r.issues.some(i => i.code === "NEARBY_STATIONS"));
 });
 

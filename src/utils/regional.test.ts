@@ -16,7 +16,7 @@ const station = (line: string, name: string) => {
 };
 
 test("regional coverage: operational stop counts, actual geometry, distinct express and local services", () => {
-  for (const [line, count] of [["aqua", 21], ["rrts", 15], ["meerut_metro", 12]] as const) {
+  for (const [line, count] of [["aqua", 21], ["rrts", 15], ["meerut_metro", 12], ["rapid_metro", 11]] as const) {
     assert.ok(lines.features.some(f => f.properties.id === line));
     assert.equal(stations.features.filter(f => f.properties.lines.includes(line)).length, count);
     for (const route of routes.features.filter(f => f.properties.lineId === line)) {
@@ -31,7 +31,7 @@ test("regional coverage: operational stop counts, actual geometry, distinct expr
 });
 
 test("every pedestrian connection works both ways, including a walk-only journey without a train wait", () => {
-  assert.equal(transfers.features.length, 5);
+  assert.equal(transfers.features.length, 6);
   for (const { properties: t } of transfers.features) {
     assert.notEqual(t.fromStationId, t.toStationId);
     for (const [from, to] of [[t.fromStationId, t.toStationId], [t.toStationId, t.fromStationId]]) {
@@ -66,4 +66,15 @@ test("Greater Noida to a local Meerut stop uses the Aqua walking link, RRTS and 
 test("removing the explicit Aqua connector disconnects it rather than guessing a nearby interchange", () => {
   const without = buildRoutePlanner(routes, segments, undefined, { ...transfers, features: transfers.features.filter(f => f.properties.id !== "walk_noida_52_51") });
   assert.equal(without.plan(station("blue", "Noida Sector 52"), station("aqua", "Noida Sector 51")), null);
+});
+
+test("Yellow Line to Rapid Metro Cyber City uses explicit Sikanderpur walking transfer", () => {
+  const a = station("yellow", "Rajiv Chowk"), b = station("rapid_metro", "Cyber City");
+  const j = planner.plan(a, b)!;
+  assert.ok(j);
+  assert.equal(j.legs[0].lineId, "yellow");
+  assert.equal(j.legs.at(-1)!.lineId, "rapid_metro");
+  assert.ok(j.walks.some(w => w.id === "walk_sikanderpur"));
+  const back = planner.plan(b, a)!;
+  assert.ok(Math.abs(j.timeS - back.timeS) < 1e-6);
 });

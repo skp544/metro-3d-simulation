@@ -1,24 +1,24 @@
 {
-  "generatedAt": "2026-11-14T14:22:06.219Z",
+  "generatedAt": "2026-12-06T06:19:27.127Z",
   "inputs": {
     "osm": "data/raw/osm/2026-10-31.json",
     "osmSnapshot": "2026-10-31T12:28:36Z",
-    "regional": "data/raw/regional/2026-11-12T06-02-28-701Z.json",
-    "regionalFetchedAt": "2026-11-12T06:02:28.701Z",
+    "regional": "data/raw/regional/2026-12-06T06-18-41-819Z.json",
+    "regionalFetchedAt": "2026-12-06T06:18:41.819Z",
     "wikipedia": "data/raw/wikipedia/2026-10-31.json"
   },
   "counts": {
-    "lines": 12,
-    "routes": 16,
-    "stations": 288,
+    "lines": 13,
+    "routes": 17,
+    "stations": 299,
     "interchanges": 30,
-    "walkingTransfers": 5,
-    "segments": 378,
+    "walkingTransfers": 6,
+    "segments": 390,
     "underConstructionWays": 12,
     "stationsVerified": 233,
     "stationsWithConflicts": 4,
     "stationsByType": {
-      "elevated": 215,
+      "elevated": 226,
       "underground": 61,
       "at_grade": 3,
       "mixed": 8,
@@ -37,7 +37,8 @@
     "airport_express": 7,
     "aqua": 21,
     "rrts": 15,
-    "meerut_metro": 12
+    "meerut_metro": 12,
+    "rapid_metro": 11
   },
   "trackKmByType": {
     "red": {
@@ -135,15 +136,23 @@
       "unknown": 0,
       "untagged": 0.419,
       "inferred": 0
+    },
+    "rapid_metro": {
+      "elevated": 12.239,
+      "underground": 0,
+      "at_grade": 0,
+      "unknown": 0,
+      "untagged": 0,
+      "inferred": 0
     }
   },
   "issueCounts": {
-    "STOP_AREA_FALLBACK": 8,
+    "STOP_AREA_FALLBACK": 11,
     "PROXIMITY_MERGE": 3,
     "TYPE_CONFLICT": 4,
-    "WIKI_UNMATCHED": 57,
-    "NAME_VARIANTS": 1,
-    "STATION_NO_REF": 46,
+    "WIKI_UNMATCHED": 68,
+    "NAME_VARIANTS": 2,
+    "STATION_NO_REF": 51,
     "TRACK_TYPE_INFERRED": 3
   },
   "issues": [
@@ -209,6 +218,30 @@
       "message": "Stop \"Tis Hazari\" has no stop_area; matched station object by name (0 m)",
       "ids": [
         "osm:node/561316983"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STOP_AREA_FALLBACK",
+      "message": "Stop \"Belvedere Towers\" has no stop_area; matched station object by name (0 m)",
+      "ids": [
+        "osm:node/1988848864"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STOP_AREA_FALLBACK",
+      "message": "Stop \"Moulsari Avenue Station\" has no stop_area; matched station object by name (0 m)",
+      "ids": [
+        "osm:node/2533456421"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STOP_AREA_FALLBACK",
+      "message": "Stop \"Phase 3 Station\" has no stop_area; matched station object by name (0 m)",
+      "ids": [
+        "osm:node/2533456422"
       ]
     },
     {
@@ -1076,6 +1109,142 @@
       "message": "stn_rhw (Rohini West) not found in the red Wikipedia table",
       "ids": [
         "stn_rhw"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_bel (Belvedere Towers) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_bel"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_dl3 (Phase 3 Station) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_dl3"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_mal (Moulsari Avenue Station) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_mal"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_osm_n13289640468 (Cyber City) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_osm_n13289640468"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STATION_NO_REF",
+      "message": "stn_rmgl_osm_n13289640468 (Cyber City) has no DMRC station code in OSM",
+      "ids": [
+        "stn_rmgl_osm_n13289640468"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_osm_n1988848882 (DLF Phase 2) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_osm_n1988848882"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STATION_NO_REF",
+      "message": "stn_rmgl_osm_n1988848882 (DLF Phase 2) has no DMRC station code in OSM",
+      "ids": [
+        "stn_rmgl_osm_n1988848882"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_osm_n3181132316 (Sector 54 Chowk) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_osm_n3181132316"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STATION_NO_REF",
+      "message": "stn_rmgl_osm_n3181132316 (Sector 54 Chowk) has no DMRC station code in OSM",
+      "ids": [
+        "stn_rmgl_osm_n3181132316"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_osm_n3181132336 (Sector 53-54) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_osm_n3181132336"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STATION_NO_REF",
+      "message": "stn_rmgl_osm_n3181132336 (Sector 53-54) has no DMRC station code in OSM",
+      "ids": [
+        "stn_rmgl_osm_n3181132336"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_osm_n3953773598 (Sector 55–56) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_osm_n3953773598"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "STATION_NO_REF",
+      "message": "stn_rmgl_osm_n3953773598 (Sector 55–56) has no DMRC station code in OSM",
+      "ids": [
+        "stn_rmgl_osm_n3953773598"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_ph1 (DLF Phase 1) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_ph1"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "NAME_VARIANTS",
+      "message": "stn_rmgl_skrp: OSM uses several names (Sikanderpur RMRG Station / Sikanderpur)",
+      "ids": [
+        "stn_rmgl_skrp"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_skrp (Sikanderpur RMRG Station) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_skrp"
+      ]
+    },
+    {
+      "severity": "warning",
+      "code": "WIKI_UNMATCHED",
+      "message": "stn_rmgl_sul (Sector 42-43) not found in the rapid_metro Wikipedia table",
+      "ids": [
+        "stn_rmgl_sul"
       ]
     },
     {

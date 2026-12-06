@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { carCapacity, carOffset, FLEETS, regionalCarGeometry } from "./trainFleet.ts";
 
 test("fleet formations fit their instance buffers and face both cabs outwards", () => {
-  assert.deepEqual([FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro].map(f => f.formation.length), [6, 6, 4, 3]);
+  assert.deepEqual([FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro, FLEETS.rapid_metro].map(f => f.formation.length), [6, 6, 4, 3, 3]);
   assert.equal(carCapacity(FLEETS.rrts, 1, 5), 20, "four intermediate cars per RRTS train, not the old two");
   for (const fleet of Object.values(FLEETS)) {
     assert.equal(fleet.formation[0], 0);
@@ -22,7 +22,7 @@ test("fleet formations fit their instance buffers and face both cabs outwards", 
 
 test("DMRC and regional GLBs merge into bounded, coloured cars without mutating cached sources", async () => {
   const loader = new GLTFLoader();
-  for (const fleet of [FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro]) {
+  for (const fleet of [FLEETS.dmrc, FLEETS.rrts, FLEETS.aqua, FLEETS.meerut_metro, FLEETS.rapid_metro]) {
     const override = fleet.id === "dmrc" ? { accent: "#102694" } : undefined;
     for (const url of fleet.models) {
       const bytes = await readFile(`public${url}`);

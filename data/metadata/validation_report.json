@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-11-14T14:22:06.869Z",
+  "generatedAt": "2026-12-06T06:19:27.833Z",
   "input": "data/processed",
   "passed": true,
   "summary": {
     "errors": 0,
     "warnings": 2,
-    "info": 73
+    "info": 86
   },
   "checks": [
     {
@@ -138,7 +138,7 @@
       "code": "WALKING_TRANSFER",
       "severity": "info",
       "description": "Nearby separate stations connected by an explicit pedestrian link; alignment is schematic and walking time estimated",
-      "issues": 5,
+      "issues": 6,
       "status": "noted"
     },
     {
@@ -159,14 +159,14 @@
       "code": "SOURCE_CONFLICT",
       "severity": "info",
       "description": "Features whose sources disagree (recorded in conflicts[])",
-      "issues": 12,
+      "issues": 13,
       "status": "noted"
     },
     {
       "code": "UNVERIFIED_STATION",
       "severity": "info",
       "description": "Stations not confirmed by a second source",
-      "issues": 55,
+      "issues": 66,
       "status": "noted"
     },
     {
@@ -178,21 +178,21 @@
     }
   ],
   "stats": {
-    "lines": 12,
-    "routes": 16,
-    "stations": 288,
+    "lines": 13,
+    "routes": 17,
+    "stations": 299,
     "interchanges": 30,
-    "walkingTransfers": 5,
+    "walkingTransfers": 6,
     "interchangesByEvidence": {
       "osm-ref": 27,
       "proximity": 3,
       "manual": 0
     },
-    "segments": 378,
+    "segments": 390,
     "underConstructionWays": 12,
-    "trackKm": 525.592,
+    "trackKm": 537.831,
     "trackKmByType": {
-      "elevated": 393.222,
+      "elevated": 405.461,
       "underground": 122.038,
       "at_grade": 10.142,
       "unknown": 0.19
@@ -200,14 +200,14 @@
     "trackKmEstimatedPct": 1.7,
     "trackKmUnknownPct": 0,
     "stationsByType": {
-      "elevated": 215,
+      "elevated": 226,
       "underground": 61,
       "at_grade": 3,
       "unknown": 1,
       "mixed": 8
     },
     "stationsVerified": 233,
-    "stationsVerifiedPct": 80.9,
+    "stationsVerifiedPct": 77.9,
     "networkComponents": 1,
     "perLine": {
       "red": {
@@ -317,6 +317,15 @@
           "at_grade": 0.763,
           "unknown": 0
         }
+      },
+      "rapid_metro": {
+        "stations": 11,
+        "km": {
+          "elevated": 12.239,
+          "underground": 0,
+          "at_grade": 0,
+          "unknown": 0
+        }
       }
     }
   },
@@ -416,6 +425,14 @@
       "lengthKm": 21.217,
       "wikipediaLengthKm": null,
       "lengthDiffPct": null
+    },
+    {
+      "lineId": "rapid_metro",
+      "stations": 11,
+      "wikipediaStations": null,
+      "lengthKm": 12.237,
+      "wikipediaLengthKm": null,
+      "lengthDiffPct": null
     }
   ],
   "issues": [
@@ -482,6 +499,19 @@
       "location": [
         77.375259,
         28.585719
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "WALKING_TRANSFER",
+      "message": "Sikanderpur RMRG Station ↔ Sikanderpur: walking connection · ≈ 4 min (estimated); 144 m straight-line separation. Separate stations; schematic path.",
+      "featureIds": [
+        "stn_rmgl_skrp",
+        "stn_skrp"
+      ],
+      "location": [
+        77.094437,
+        28.480997
       ]
     },
     {
@@ -562,6 +592,14 @@
       "message": "Noida Metro Aqua Line: OSM colour aqua differs from osm:relation/9268569#colour=aqua (CSS colour) #00FFFF",
       "featureIds": [
         "aqua"
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "SOURCE_CONFLICT",
+      "message": "Rapid Metro Gurugram: OSM colour gray differs from wikidata:Q7294170#P465 #778899",
+      "featureIds": [
+        "rapid_metro"
       ]
     },
     {
@@ -1246,6 +1284,138 @@
       "location": [
         77.115385,
         28.714957
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Belvedere Towers (stn_rmgl_bel)",
+      "featureIds": [
+        "stn_rmgl_bel"
+      ],
+      "location": [
+        77.088132,
+        28.491702
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Phase 3 Station (stn_rmgl_dl3)",
+      "featureIds": [
+        "stn_rmgl_dl3"
+      ],
+      "location": [
+        77.093661,
+        28.493568
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Moulsari Avenue Station (stn_rmgl_mal)",
+      "featureIds": [
+        "stn_rmgl_mal"
+      ],
+      "location": [
+        77.094631,
+        28.500778
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Cyber City (stn_rmgl_osm_n13289640468)",
+      "featureIds": [
+        "stn_rmgl_osm_n13289640468"
+      ],
+      "location": [
+        77.089257,
+        28.49807
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "DLF Phase 2 (stn_rmgl_osm_n1988848882)",
+      "featureIds": [
+        "stn_rmgl_osm_n1988848882"
+      ],
+      "location": [
+        77.092991,
+        28.48756
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Sector 54 Chowk (stn_rmgl_osm_n3181132316)",
+      "featureIds": [
+        "stn_rmgl_osm_n3181132316"
+      ],
+      "location": [
+        77.104897,
+        28.432977
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Sector 53-54 (stn_rmgl_osm_n3181132336)",
+      "featureIds": [
+        "stn_rmgl_osm_n3181132336"
+      ],
+      "location": [
+        77.100463,
+        28.446383
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Sector 55–56 (stn_rmgl_osm_n3953773598)",
+      "featureIds": [
+        "stn_rmgl_osm_n3953773598"
+      ],
+      "location": [
+        77.105133,
+        28.423356
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "DLF Phase 1 (stn_rmgl_ph1)",
+      "featureIds": [
+        "stn_rmgl_ph1"
+      ],
+      "location": [
+        77.093961,
+        28.471426
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Sikanderpur RMRG Station (stn_rmgl_skrp)",
+      "featureIds": [
+        "stn_rmgl_skrp"
+      ],
+      "location": [
+        77.094437,
+        28.480997
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "UNVERIFIED_STATION",
+      "message": "Sector 42-43 (stn_rmgl_sul)",
+      "featureIds": [
+        "stn_rmgl_sul"
+      ],
+      "location": [
+        77.096953,
+        28.457425
       ]
     },
     {

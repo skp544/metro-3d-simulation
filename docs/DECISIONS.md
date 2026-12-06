@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, decision, reason.
 
+## 2026-12-06: Rapid Metro Gurugram expansion
+
+| # | Topic | Decision | Reason |
+| --- | --- | --- | --- |
+| 92 | Rapid Metro Gurugram (user) | Add Rapid Metro Gurugram (`rapid_metro`) via `osmRouteMaster` `7890003` (`osmRoute` `4481323`, `osmReverse` `7890002`, 11 stations across the Sector 55–56 ↔ Sikanderpur ↔ Cyber City loop) with Wikidata `Q7294170#P465` colour `#778899`. Clear `WORK_IN_PROGRESS_SYSTEMS` and update header badge to `Delhi · Gurugram · Noida · Meerut`. | User requested adding the remaining omitted operational NCR metro system cleanly from live OSM geometry without inventing stations, geometry, or colours |
+| 93 | Sikanderpur skywalk link | Retain separate `Sikanderpur` (`yellow`) and `Sikanderpur RMRG Station` (`rapid_metro`) identities connected via explicit `walk_sikanderpur` (240 s nominal) in `data/manual/transfers.json`. | Matches physical separate-gate skywalk operation (`~144 m` straight-line station separation) and keeps validation at 0 errors with zero new proximity warnings |
+| 94 | 3-car third-rail stock | Generate bespoke 3-car brushed-silver & blue Blender GLBs (`scripts/model-rapid-metro.py`, 20 m car pitch, 4 doors/side, no roof pantograph for 750 V DC third-rail) registered as `FLEETS.rapid_metro` and nominal 60 km/h speed cap (`RM-xx`). | Distinct silhouette and 3-car formation matching real Siemens/CRRC Zhuzhou Rapid Metro sets while retaining simulated timing and no unverified speeds or PSDs |
+
 ## 2026-11-14: Metro Explorer first playable phase
 
 | # | Topic | Decision | Reason |

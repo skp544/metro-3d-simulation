@@ -1,0 +1,47 @@
+{
+  "qa": {
+    "verdict": "PASS",
+    "mesh_objects": 431,
+    "total_triangles": 8300,
+    "per_collection_triangles": {
+      "COL_rapid_CabFront": 2840,
+      "COL_rapid_Middle": 2620,
+      "COL_rapid_CabRear": 2840
+    },
+    "materials": [
+      "accent",
+      "dark",
+      "glass",
+      "headlight",
+      "lensRed",
+      "rubber",
+      "shell",
+      "slate",
+      "steel",
+      "warn"
+    ],
+    "topology_valid": true,
+    "scale_applied": true,
+    "uv_present": true
+  },
+  "exports": [
+    {
+      "file": "public/models/rapid_metro/rapid-cab.glb",
+      "bytes": 271476,
+      "nodes": 147,
+      "meshes": 146,
+      "materials": 10,
+      "animations": 0,
+      "triangles": 2840
+    },
+    {
+      "file": "public/models/rapid_metro/rapid-middle.glb",
+      "bytes": 252872,
+      "nodes": 140,
+      "meshes": 139,
+      "materials": 7,
+      "animations": 0,
+      "triangles": 2620
+    }
+  ]
+}

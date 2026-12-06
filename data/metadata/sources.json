@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-14T14:22:06.219Z",
+  "generatedAt": "2026-12-06T06:19:27.127Z",
   "sources": [
     {
       "id": "osm",
@@ -17,8 +17,8 @@
       "url": "https://api.openstreetmap.org/api/0.6",
       "licence": "ODbL-1.0",
       "attribution": "© OpenStreetMap contributors",
-      "snapshot": "2026-11-12T06:02:28.701Z",
-      "file": "data/raw/regional/2026-11-12T06-02-28-701Z.json",
+      "snapshot": "2026-12-06T06:18:41.819Z",
+      "file": "data/raw/regional/2026-12-06T06-18-41-819Z.json",
       "usedFor": "Aqua Line, Namo Bharat and Meerut Metro tracks, stops, stations and colours"
     },
     {
@@ -26,7 +26,8 @@
       "urls": [
         "https://www.nmrcnoida.com/",
         "https://ncrtc.in/honble-pm-inaugurated-balance-sections-of-namo-bharat-corridor-meerut-metro/",
-        "https://www.alstom.com/sites/alstom.com/files/2026/02/23/20260223_PR_RRTS_Meerut_Metro_EN.pdf"
+        "https://www.alstom.com/sites/alstom.com/files/2026/02/23/20260223_PR_RRTS_Meerut_Metro_EN.pdf",
+        "https://www.delhimetrorail.com/network-map"
       ],
       "usedFor": "operational status and station counts; see data/manual/transfers.json for connection evidence"
     },

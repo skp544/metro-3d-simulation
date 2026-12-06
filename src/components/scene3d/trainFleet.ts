@@ -47,6 +47,14 @@ export const FLEETS: Record<string, Fleet> = {
     carWidth: 3.2,
     bodyHeight: 3.9,
   },
+  rapid_metro: {
+    id: "rapid_metro",
+    models: ["/models/rapid_metro/rapid-cab.glb", "/models/rapid_metro/rapid-middle.glb"],
+    formation: [0, 1, 0],
+    carLength: 20,
+    carWidth: 3.0,
+    bodyHeight: 3.8,
+  },
 };
 
 export const fleetForLine = (lineId: string): Fleet => FLEETS[lineId] ?? FLEETS.dmrc;

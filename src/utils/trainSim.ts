@@ -98,6 +98,7 @@ const LINE_CODE: Record<string, string> = {
   aqua: "AQ",
   rrts: "NB",
   meerut_metro: "MM",
+  rapid_metro: "RM",
 };
 
 export function buildService(

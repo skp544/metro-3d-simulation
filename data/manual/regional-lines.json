@@ -63,6 +63,25 @@
           "osmReverse": 20268334
         }
       ]
+    },
+    {
+      "id": "rapid_metro",
+      "name": "Rapid Metro Gurugram",
+      "system": "rmgl",
+      "osmRouteMaster": 7890003,
+      "color": "#778899",
+      "colorSource": "wikidata:Q7294170#P465",
+      "official": false,
+      "wikipedia": "Rapid_Metro_Gurgaon",
+      "statusSource": "https://www.delhimetrorail.com/network-map",
+      "expectedStations": 11,
+      "branches": [
+        {
+          "id": "rapid_metro_main",
+          "osmRoute": 4481323,
+          "osmReverse": 7890002
+        }
+      ]
     }
   ]
 }

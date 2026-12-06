@@ -40,7 +40,7 @@ test("repeated commands are idempotent; bulk resume does not erase an earlier ho
 });
 
 test("regional holds freeze position and speed while retaining each fleet's motion profile on resume", () => {
-  for (const lineId of ["rrts", "aqua", "meerut_metro"]) {
+  for (const lineId of ["rrts", "aqua", "meerut_metro", "rapid_metro"]) {
     const regional = service.trains.find((t) => t.lineId === lineId)!;
     const route = service.routes.find((r) => r.routeId === regional.routeId)!;
     const leg = route.legs.find((l) => l.motion)!;

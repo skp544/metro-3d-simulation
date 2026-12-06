@@ -26,7 +26,7 @@ export function TopBar({ network }: { network: Network }) {
           M
         </span>
         <span className="text-sm font-semibold text-slate-900">NCR Rail</span>
-        <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline">Delhi · Noida · Meerut</span>
+        <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline">Delhi · Gurugram · Noida · Meerut</span>
       </div>
       <StationSearch network={network} />
       <ViewToggle />
