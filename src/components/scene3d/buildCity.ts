@@ -48,6 +48,8 @@ export function landColor(kind:string){
   if(["farmland","farmyard","allotments"].includes(kind))return "#bdbe87";
   if(["residential","retail","commercial"].includes(kind))return "#c4bfb2";
   if(["industrial","railway","construction"].includes(kind))return "#b9b5aa";
+  if(kind==="aerodrome")return "#9fb095";
+  if(kind==="apron"||kind==="helipad")return "#c8ccd0";
   if(["sand","quarry","bare_rock"].includes(kind))return "#cebd95";
   if(kind==="pitch")return "#7ca477";
   return "#b7bea3";
@@ -131,14 +133,15 @@ export function buildCity(city:City,projection:Projection,exclusions:{footprint:
     if(exclusions.some(e=>f.properties.id===e.osmId||areaPolygons(f.geometry).some(rs=>
       rs[0].some(p=>insideArea(p,[e.footprint,...(e.holes??[])]))||e.footprint.some(p=>insideArea(p,rs)))))continue;
     const p=f.properties,id=Number(p.id.split('/')[1]),h=p.height;
-    const base=p.color&&(/^#[\da-f]{6}$/i.test(p.color)||p.color in THREE.Color.NAMES)?p.color:p.facadeStyle==="historic"?"#bda584":walls[Math.floor(hash(id)*walls.length)];
-    const wall=color(base),roof=color(roofs[Math.floor(hash(id+4)*roofs.length)]);
+    const base=p.color&&(/^#[\da-f]{6}$/i.test(p.color)||p.color in THREE.Color.NAMES)?p.color:p.facadeStyle==="terminal"?"#b5c6d6":p.facadeStyle==="historic"?"#bda584":walls[Math.floor(hash(id)*walls.length)];
+    const wall=color(base),roof=color(p.facadeStyle==="terminal"?"#8695a4":roofs[Math.floor(hash(id+4)*roofs.length)]);
+    const uvFlat=p.facadeStyle==="historic"||p.facadeStyle==="plain";
     for(const poly of areaPolygons(f.geometry)){
       const rings=poly.map(r=>r.map(project)),ch=chunk(rings[0][0]);
       for(const ring of rings)for(let i=1;i<ring.length;i++){
         const a=ring[i-1],b=ring[i],width=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(width<.05)continue;
-        quad(ch.walls,[a[0],0,a[1]],[b[0],0,b[1]],[b[0],h,b[1]],[a[0],h,a[1]],wall,p.facadeStyle?[.01,.01,.01,.01,.01,.01,.01,.01]:[0,0,width/3,0,width/3,h/3.2,0,h/3.2]);
+        quad(ch.walls,[a[0],0,a[1]],[b[0],0,b[1]],[b[0],h,b[1]],[a[0],h,a[1]],wall,uvFlat?[.01,.01,.01,.01,.01,.01,.01,.01]:[0,0,width/3,0,width/3,h/3.2,0,h/3.2]);
       }
       surface(ch.roofs,rings,h,roof);
     }
@@ -150,23 +153,53 @@ export function buildCity(city:City,projection:Projection,exclusions:{footprint:
     if(f.geometry.coordinates.length<2)continue;
     const path=streetPath(f.geometry.coordinates,f.properties,projection.project);if(path.length<1)continue;
     const ch=chunk([path.points[0][0],path.points[0][2]]),walking=["footway","path","pedestrian","cycleway","steps"].includes(path.class);
-    const offset=context?-.07:0;
-    ribbon(ch.curbs,path.points,path.width+(walking?.5:1.6),color(walking?"#c9bfaa":"#bab7ad"),offset-.035);
-    ribbon(ch.roads,path.points,path.width,color(walking?"#c2b498":"#56616a"),offset);
+    const isRunway=path.class==="runway",isTaxiway=path.class==="taxiway",isAir=isRunway||isTaxiway;
+    const offset=isAir?.06:context?(path.bridge?.01:-.06):0;
+    if(isRunway){
+      ribbon(ch.curbs,path.points,path.width+6,color("#b4bac0"),offset-.02);
+      ribbon(ch.roads,path.points,path.width,color("#2e343c"),offset);
+      for(let d=80;d<path.length-80;d+=50){
+        const a=streetPose(path,d,1,0),b=streetPose(path,Math.min(d+30,path.length-60),1,0);
+        ribbon(ch.markings,[a.position,b.position],.9,color("#f8fafc"),offset+.04);
+      }
+      for(const edge of [-1,1]){
+        const ePts:V3[]=[];
+        for(let d=0;d<=path.length;d+=Math.max(40,path.length/24))ePts.push(streetPose(path,d,1,edge*(path.width/2-1.2)).position);
+        ribbon(ch.markings,ePts,.75,color("#f1f5f9"),offset+.04);
+      }
+      for(const endKm of [20,Math.max(20,path.length-55)]){
+        for(let row=-3;row<=3;row++){
+          if(row===0)continue;
+          const a=streetPose(path,endKm,1,row*4.2),b=streetPose(path,Math.min(endKm+35,path.length),1,row*4.2);
+          ribbon(ch.markings,[a.position,b.position],1.8,color("#f8fafc"),offset+.045);
+        }
+      }
+      continue;
+    }
+    if(isTaxiway){
+      ribbon(ch.curbs,path.points,path.width+3,color("#a8adb3"),offset-.02);
+      ribbon(ch.roads,path.points,path.width,color("#454c54"),offset-.01);
+      ribbon(ch.markings,path.points,.38,color("#eab308"),offset+.035);
+      continue;
+    }
+    const isExpress=path.class==="motorway"||path.class==="trunk"||path.class==="motorway_link"||path.class==="trunk_link";
+    ribbon(ch.curbs,path.points,path.width+(walking?.5:isExpress?2.4:1.6),color(walking?"#c9bfaa":isExpress?"#cbc6bc":"#bab7ad"),offset-.035);
+    ribbon(ch.roads,path.points,path.width,color(walking?"#c2b498":isExpress?"#4c5660":"#56616a"),offset);
     if(!walking&&path.bridge)flyoverStructure(ch.curbs,path.points,path.width,offset);
-    // Background context has only arterial ribbons; loaded city tiles supply nearby lane details.
-    if(!context){
+    // Keep background expressways/flyovers animatable in UrbanLife and marked with dashed lanes.
+    if(!context||isExpress||path.bridge){
       paths.push(path);
-      if(!walking&&path.width>=7&&path.length<5000)for(let d=3;d<path.length;d+=12){
-        const a=streetPose(path,d,1,0),b=streetPose(path,Math.min(d+4,path.length),1,0);
-        ribbon(ch.markings,[a.position,b.position],.16,color("#dddcc7"),.025);
+      if(!walking&&(isExpress||path.bridge||path.width>=7)&&path.length<8000)for(let d=3;d<path.length;d+=14){
+        const a=streetPose(path,d,1,0),b=streetPose(path,Math.min(d+5,path.length),1,0);
+        ribbon(ch.markings,[a.position,b.position],isExpress?.24:.16,color("#e5e3cf"),offset+.03);
       }
     }
   }
   let layer=0;
   for(const f of context?.land.features??city.green.features){
+    const kind=f.properties.kind,y=kind==="apron"||kind==="helipad"?.065:.025+Math.min(layer++,20000)*.000002;
     for(const poly of areaPolygons(f.geometry)){
-      const rings=poly.map(r=>r.map(project));surface(chunk(rings[0][0]).land,rings,.025+Math.min(layer++,20000)*.000002,color(landColor(f.properties.kind)));
+      const rings=poly.map(r=>r.map(project));surface(chunk(rings[0][0]).land,rings,y,color(landColor(kind)));
     }
   }
   for(const f of context?.water.features??[]){

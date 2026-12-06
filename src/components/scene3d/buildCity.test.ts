@@ -109,3 +109,26 @@ test("streets: left-hand traffic follows real bends, reverse lanes stay separate
   const builtBridge = buildCity(bridgeCity, identity);
   assert.ok(builtBridge.chunks[0].curbs!.getAttribute("position").count > 60, "flyover piers and side parapets built");
 });
+
+test("airport and highway context retains real OSM runways, taxiways, aprons, and expressway/flyover decks", async () => {
+  const ctx = await read("data/processed/city_context.json") as EnvironmentContext;
+  assert.ok(ctx.land.features.some(f => f.properties.kind === "aerodrome" && /indira gandhi/i.test(f.properties.name)));
+  assert.ok(ctx.land.features.some(f => f.properties.kind === "apron"));
+  assert.ok(ctx.roads.features.some(f => f.properties.class === "runway"));
+  assert.ok(ctx.roads.features.some(f => f.properties.class === "taxiway"));
+  assert.ok(ctx.roads.features.some(f => f.properties.class === "motorway" || f.properties.class === "trunk"));
+  assert.ok(ctx.roads.features.some(f => f.properties.bridge));
+  const fixtureCtx: EnvironmentContext = {
+    water: { type: "FeatureCollection", features: [] },
+    land: { type: "FeatureCollection", features: [{ type: "Feature", properties: { ...source, id: "apron", kind: "apron", name: "" }, geometry: { type: "Polygon", coordinates: [[[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]]] } }] },
+    roads: { type: "FeatureCollection", features: [
+      { type: "Feature", properties: { ...source, id: "rw", name: "09/27", class: "runway", width: 45, oneway: true, bridge: false }, geometry: { type: "LineString", coordinates: [[0, 100], [600, 100]] } },
+      { type: "Feature", properties: { ...source, id: "tw", name: "A", class: "taxiway", width: 22, oneway: false, bridge: false }, geometry: { type: "LineString", coordinates: [[0, 200], [300, 200]] } },
+      { type: "Feature", properties: { ...source, id: "mw", name: "NH-48", class: "motorway", width: 22, oneway: false, bridge: true }, geometry: { type: "LineString", coordinates: [[0, 300], [400, 300]] } },
+    ] },
+  };
+  const built = buildCity(empty(), identity, [], fixtureCtx);
+  assert.ok(built.chunks[0].markings!.getAttribute("position").count > 0, "runways, taxiways, and expressway flyovers generate markings in context");
+  assert.ok(built.paths.some(p => p.id === "mw"), "context expressways/flyovers are exported for road traffic");
+  assert.ok(!built.paths.some(p => p.id === "rw" || p.id === "tw"), "runways and taxiways never receive car traffic");
+});

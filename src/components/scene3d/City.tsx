@@ -117,11 +117,16 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
   // Keep the previous scenery on screen until the latest worker result is ready.
   useEffect(()=>()=>disposeCity(built),[built]);
   useEffect(()=>()=>disposeCity(backdrop),[backdrop]);
+  const trafficPaths = useMemo(() => {
+    const seen = new Set(built.paths.map((p) => p.id));
+    return [...built.paths, ...(backdrop?.paths ?? []).filter((p) => !seen.has(p.id))];
+  }, [built.paths, backdrop?.paths]);
   return (
     <group>
       {showGround&&backdrop?.chunks.map(c=><group key={c.key}>
         {c.land&&<mesh geometry={c.land} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {c.curbs&&<mesh geometry={c.curbs} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
+        {c.markings&&<mesh geometry={c.markings}><meshBasicMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {c.roads&&<mesh geometry={c.roads} receiveShadow><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {showWater&&c.banks&&<mesh geometry={c.banks}><meshLambertMaterial vertexColors side={THREE.DoubleSide}/></mesh>}
         {showWater&&c.water&&<mesh geometry={c.water} material={waterMaterial} receiveShadow />}
@@ -144,8 +149,8 @@ export function City({ projection, landmarks, onStatus, tileLimit = 48, treeLimi
       {showGround&&TREE_MODELS.map((url, i) => (
         <Trees key={url} url={url} matrices={built.trees[i]} />
       ))}
-      {showGround&&<UrbanLife paths={built.paths} />}
-      {showGround&&showWater&&environment&&<WaterLabels data={environment.context.water} projection={projection}/>}
+      {showGround&&<UrbanLife paths={trafficPaths} />}
+      {showGround&&showWater&&environment&&<WaterLabels data={environment.context.water} land={environment.context.land} projection={projection}/>}
     </group>
   );
 }

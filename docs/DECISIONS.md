@@ -10,6 +10,13 @@ Newest first. Each entry: date, decision, reason.
 | 93 | Sikanderpur skywalk link | Retain separate `Sikanderpur` (`yellow`) and `Sikanderpur RMRG Station` (`rapid_metro`) identities connected via explicit `walk_sikanderpur` (240 s nominal) in `data/manual/transfers.json`. | Matches physical separate-gate skywalk operation (`~144 m` straight-line station separation) and keeps validation at 0 errors with zero new proximity warnings |
 | 94 | 3-car third-rail stock | Generate bespoke 3-car brushed-silver & blue Blender GLBs (`scripts/model-rapid-metro.py`, 20 m car pitch, 4 doors/side, no roof pantograph for 750 V DC third-rail) registered as `FLEETS.rapid_metro` and nominal 60 km/h speed cap (`RM-xx`). | Distinct silhouette and 3-car formation matching real Siemens/CRRC Zhuzhou Rapid Metro sets while retaining simulated timing and no unverified speeds or PSDs |
 
+## 2026-12-06: Delhi airports, expressways & flyovers
+
+| # | Topic | Decision | Reason |
+| --- | --- | --- | --- |
+| 95 | Airport & highway OSM capture (user) | Capture genuine OSM `aeroway` features (`infra-aeroways`: 5 aerodromes incl. IGI, Safdarjung & Hindon, 66 aprons, 19 runways, 690 taxiways, 13 terminals, 24 helipads), refreshed expressways/flyovers (`infra-expressways-flyovers`), and IGI/Safdarjung/Rapid Metro building context (`infra-airport-context`) dated `2026-12-06`, merged onto `2026-11-12` in `build-environment.ts`. Treat `layer > 0` arterial spans alongside `bridge` tags as continuous flyover viaducts (`3,782` bridges total). | User requested authentic real-world Delhi flyovers, highways, and airports verified against live data without inventing coordinates or geometry |
+| 96 | 3D rendering & traffic | Render runway centrelines/thresholds/shoulders, yellow-striped taxiways, elevated aprons, modern glazed terminal facades (`facadeStyle: "terminal"`), airport labels in `WaterLabels.tsx`, and dashed lane markings + animated `UrbanLife` traffic on backdrop expressways/flyover corridors (excluding runways/taxiways). | Makes real-world IGI Airport (T1/T2/T3 & 4 runways), Safdarjung, Hindon, Dwarka Expressway, UER-II, Barapullah Phase-3, NH-48, and DND flyovers clearly visible across 3D |
+
 ## 2026-11-14: Metro Explorer first playable phase
 
 | # | Topic | Decision | Reason |

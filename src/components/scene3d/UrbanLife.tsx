@@ -60,7 +60,7 @@ export function UrbanLife({paths}:{paths:StreetPath[]}){
     if(!visible)return;
     let local=candidates.current;
     if(!local||local.source!==paths||performance.now()-local.time>800||Math.hypot(local.x-target.x,local.z-target.z)>200){
-      const nearby=paths.filter(p=>p.width>=4&&!["pedestrian","footway","path","cycleway","steps"].includes(p.class)&&p.length>60&&p.points.some(v=>Math.hypot(v[0]-target.x,v[2]-target.z)<1300)).sort((a,b)=>{
+      const nearby=paths.filter(p=>p.width>=4&&!["pedestrian","footway","path","cycleway","steps","runway","taxiway"].includes(p.class)&&p.length>60&&p.points.some(v=>Math.hypot(v[0]-target.x,v[2]-target.z)<1300)).sort((a,b)=>{
         const a0=streetPose(a,a.length/2,1,0).position,b0=streetPose(b,b.length/2,1,0).position;
         return Math.hypot(a0[0]-target.x,a0[2]-target.z)-Math.hypot(b0[0]-target.x,b0[2]-target.z);
       }).slice(0,100);

@@ -7,11 +7,16 @@ import { boundsCentre, createProjection } from "../src/utils/projection.ts";
 import { osmArea, pointInRing, ringCoordinates, type OSMElement } from "./environmentGeometry.ts";
 
 const read=async(p:string)=>JSON.parse(await readFile(p,"utf8"));
-const latest=(await readdir("data/raw/environment")).filter(n=>/^\d{4}-\d{2}-\d{2}$/.test(n)).sort().at(-1);
+const dirs=(await readdir("data/raw/environment")).filter(n=>/^\d{4}-\d{2}-\d{2}$/.test(n)).sort();
+const latest=dirs.at(-1);
 if(!latest)throw new Error("Capture environment snapshots first: npm run data:fetch-environment");
-const rawFiles=(await readdir(`data/raw/environment/${latest}`)).filter(n=>n.endsWith(".json")).sort();
 const baseline="data/raw/osm-city/2026-11-04.json";
-const files=[baseline,...rawFiles.map(n=>`data/raw/environment/${latest}/${n}`)];
+const envFiles:string[]=[];
+for(const d of dirs){
+  const list=(await readdir(`data/raw/environment/${d}`)).filter(n=>n.endsWith(".json")).sort();
+  envFiles.push(...list.map(n=>`data/raw/environment/${d}/${n}`));
+}
+const files=[baseline,...envFiles];
 const elements=new Map<string,OSMElement & { snapshot:string; file:string }>();
 const sources:{file:string;snapshot:string}[]=[];
 for(const file of files){
@@ -38,11 +43,11 @@ const land:AreasFC["features"]=[],water:AreasFC["features"]=[],green:AreasFC["fe
 const heightSources:Record<string,number>={"osm:height":0,"osm:levels":0,nominal:0};
 const issues:{source:string;reason:string}[]=[];
 const isWater=(t:Record<string,string>)=>t.natural==="water"||t.waterway==="riverbank";
-const areaKind=(t:Record<string,string>)=>isWater(t)?(t.water??"water"):(t.leisure??t.landuse??t.natural);
+const areaKind=(t:Record<string,string>)=>isWater(t)?(t.water??"water"):["aerodrome","apron","helipad"].includes(t.aeroway??"")?t.aeroway:(t.leisure??t.landuse??t.natural);
 const memberWays=new Set<number>();
 for(const e of [...all.filter(e=>e.type==="relation"),...all.filter(e=>e.type==="way")]){
   const t=e.tags??{},kind=areaKind(t);
-  if(!kind||t.building||t.highway||(e.type==="way"&&memberWays.has(e.id)))continue;
+  if(!kind||t.building||t.highway||["terminal","runway","taxiway"].includes(t.aeroway??"")||(e.type==="way"&&memberWays.has(e.id)))continue;
   try{
     const geometry=osmArea(e);if(!geometry)continue;
     const f:Feature<Polygon|MultiPolygon,AreaProps>={type:"Feature",geometry,properties:{...provenance(e),id:`osm:${e.type}/${e.id}`,kind,name:t["name:en"]??t.name??""}};
@@ -53,25 +58,29 @@ for(const e of [...all.filter(e=>e.type==="relation"),...all.filter(e=>e.type===
     if(e.type==="relation")for(const m of e.members??[])if(m.type==="way")memberWays.add(m.ref);
   }catch(error){issues.push({source:`osm:${e.type}/${e.id}`,reason:String(error)});}
 }
-const widths:Record<string,number>={motorway:22,trunk:20,primary:16,secondary:12,tertiary:9,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:7,tertiary_link:6,residential:6,unclassified:6,service:3.8,living_street:4,pedestrian:4,footway:2,path:1.6,cycleway:2,steps:1.5};
+const widths:Record<string,number>={runway:45,taxiway:22,motorway:22,trunk:20,primary:16,secondary:12,tertiary:9,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:7,tertiary_link:6,residential:6,unclassified:6,service:3.8,living_street:4,pedestrian:4,footway:2,path:1.6,cycleway:2,steps:1.5};
 for(const e of all){
   const t=e.tags??{};if(e.type!=="way"||!e.geometry)continue;
-  if(t.building&&!['transportation','train_station'].includes(t.building)&&t.railway!=="station"&&t.public_transport!=="station"){
+  const isTerminal=t.aeroway==="terminal"||t.building==="terminal";
+  if((t.building&&!['transportation','train_station'].includes(t.building)&&t.railway!=="station"&&t.public_transport!=="station")||isTerminal){
     const geometry=osmArea(e);if(!geometry)continue;
     const tagged=metres(t.height),levels=parseFloat(t['building:levels']??'');
     const heightSource=tagged>0?"osm:height":levels>0?"osm:levels":"nominal";
-    const height=tagged>0?tagged:levels>0?levels*3.2:(nominal[t.building]??9)*(.75+rng(e.id)()*.5);
+    const height=tagged>0?tagged:levels>0?levels*3.2:(isTerminal?20:(nominal[t.building]??9)*(.75+rng(e.id)()*.5));
     heightSources[heightSource]++;
-    const properties:BuildingProps={...provenance(e,heightSource==="nominal"),id:`osm:way/${e.id}`,kind:t.building,height:Math.round(Math.min(height,250)*10)/10,heightSource,levels:levels>0?levels:Math.max(1,Math.round(height/3.2)),roofShape:t['roof:shape']??'flat',roofHeight:metres(t['roof:height'])||0,color:t['building:colour']};
-    if(t.historic||t.ruins==="yes"||t.amenity==="place_of_worship"||["temple","mosque","church","cathedral","chapel","ruins","tomb","shrine"].includes(t.building))properties.facadeStyle="historic";
+    const properties:BuildingProps={...provenance(e,heightSource==="nominal"),id:`osm:way/${e.id}`,kind:isTerminal?"terminal":t.building,height:Math.round(Math.min(height,250)*10)/10,heightSource,levels:levels>0?levels:Math.max(1,Math.round(height/3.2)),roofShape:t['roof:shape']??'flat',roofHeight:metres(t['roof:height'])||0,color:t['building:colour']};
+    if(isTerminal)properties.facadeStyle="terminal";
+    else if(t.historic||t.ruins==="yes"||t.amenity==="place_of_worship"||["temple","mosque","church","cathedral","chapel","ruins","tomb","shrine"].includes(t.building))properties.facadeStyle="historic";
     else if(["industrial","warehouse","roof","garage","garages","shed","hut"].includes(t.building))properties.facadeStyle="plain";
     buildings.push({type:"Feature",geometry,properties});
   }
-  if(t.highway&&widths[t.highway]&&t.tunnel!=="yes"&&t.area!=="yes"&&e.geometry.length>1){
-    const measured=metres(t.width),lanes=parseFloat(t.lanes??''),oneway=t.oneway==="yes"||t.oneway==="-1";
-    const width=Math.min(40,Math.max(1,measured>0?measured:lanes>0?lanes*3.2+.6:widths[t.highway]*(oneway&&widths[t.highway]>=9?.55:1)));
+  const roadClass=["runway","taxiway"].includes(t.aeroway??"")?t.aeroway:t.highway;
+  if(roadClass&&widths[roadClass]&&t.tunnel!=="yes"&&t.area!=="yes"&&e.geometry.length>1){
+    const measured=metres(t.width),lanes=parseFloat(t.lanes??''),oneway=t.oneway==="yes"||t.oneway==="-1"||roadClass==="runway";
+    const width=Math.min(65,Math.max(1,measured>0?measured:lanes>0?lanes*3.2+.6:widths[roadClass]*(oneway&&roadClass!=="runway"&&widths[roadClass]>=9?.55:1)));
     const coordinates=ringCoordinates(e.geometry);if(t.oneway==="-1")coordinates.reverse();
-    const properties:RoadProps={...provenance(e,!(measured>0)),id:`osm:way/${e.id}`,class:t.highway,width,oneway,bridge:!!t.bridge&&t.bridge!=="no",name:t["name:en"]??t.name??""};
+    const isBridge=roadClass!=="runway"&&roadClass!=="taxiway"&&((!!t.bridge&&t.bridge!=="no")||Number(t.layer)>0);
+    const properties:RoadProps={...provenance(e,!(measured>0)),id:`osm:way/${e.id}`,class:roadClass,width,oneway,bridge:isBridge,name:t["name:en"]??t.name??t.ref??""};
     roads.push({type:"Feature",geometry:{type:"LineString",coordinates},properties});
   }
 }
@@ -120,7 +129,7 @@ for(const g of green){
 const city:City={buildings:fc(buildings),roads:fc(roads),green:fc(green),trees:fc(trees)};
 for(const [name,data]of Object.entries(city))await writeFile(`data/processed/city_${name}.geojson`,JSON.stringify(data));
 const waterFC=fc(water);await writeFile("data/processed/city_water.geojson",JSON.stringify(waterFC));
-const context:EnvironmentContext={land:fc(land),water:waterFC,roads:fc(roads.filter(f=>["motorway","trunk","primary","secondary","tertiary","motorway_link","trunk_link","primary_link","secondary_link","tertiary_link"].includes(f.properties.class)))};
+const context:EnvironmentContext={land:fc(land),water:waterFC,roads:fc(roads.filter(f=>["runway","taxiway","motorway","trunk","primary","secondary","tertiary","motorway_link","trunk_link","primary_link","secondary_link","tertiary_link"].includes(f.properties.class)))};
 // Water is loaded separately by both views, avoiding a landscape download in 2D.
 await writeFile("data/processed/city_context.json",JSON.stringify({...context,water:fc<Polygon|MultiPolygon,AreaProps>([])}));
 const tileSizeM=1000,tiles=new Map<string,City>();

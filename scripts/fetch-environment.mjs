@@ -15,6 +15,10 @@ const requests=[];
 // Background land cover and Yamuna water polygons / multipolygons, over the network's actual bounds.
 requests.push(['land-water', `(way["landuse"](${bbox});relation["landuse"]["type"="multipolygon"](${bbox});way["natural"~"^(water|wood|scrub|grassland|sand)$"](${bbox});relation["natural"~"^(water|wood|scrub|grassland|sand)$"]["type"="multipolygon"](${bbox});way["waterway"="riverbank"](${bbox});relation["waterway"="riverbank"](${bbox});way["leisure"~"^(park|garden|pitch|playground|golf_course)$"](${bbox}););out body geom;`]);
 requests.push(['arterial-roads', `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"](${bbox});out body geom;`]);
+requests.push(['infra-aeroways', `(way["aeroway"~"^(aerodrome|apron|runway|taxiway|terminal|helipad)$"](${bbox});relation["aeroway"~"^(aerodrome|apron|terminal)$"]["type"="multipolygon"](${bbox});way["building"="terminal"](${bbox});way["man_made"="tower"]["tower:type"="air_traffic_control"](${bbox}););out body geom;`]);
+requests.push(['infra-expressways-flyovers', `(way["highway"~"^(motorway|trunk|motorway_link|trunk_link)$"](${bbox});way["highway"~"^(primary|secondary|tertiary|primary_link|secondary_link|tertiary_link)$"]["bridge"](${bbox});way["highway"~"^(primary|secondary|tertiary|primary_link|secondary_link|tertiary_link)$"]["layer"~"^[1-9]"](${bbox}););out body geom;`]);
+const rmStations = stations.filter(f => f.properties.lines.includes('rapid_metro')).map(f => { const [lng, lat] = f.geometry.coordinates; return `way["building"](around:650,${lat},${lng});way["highway"~"^(residential|unclassified|service|primary|secondary|trunk|motorway_link|trunk_link|primary_link)$"](around:800,${lat},${lng});`; }).join('\n');
+requests.push(['infra-airport-context', `(way["building"](around:1500,28.5555,77.0940);way["building"](around:1200,28.5648,77.1226);way["building"](around:1000,28.5844,77.2058);way["highway"~"^(residential|unclassified|service|primary|secondary|trunk|motorway_link|trunk_link|primary_link)$"](around:1500,28.5555,77.0940);way["highway"~"^(residential|unclassified|service|primary|secondary|trunk|motorway_link|trunk_link|primary_link)$"](around:1200,28.5648,77.1226);${rmStations});out body geom;`]);
 // 650 m neighbourhoods overlap at typical station spacings, replacing the old isolated 300 m patches.
 for(let i=0;i<stations.length;i+=36){
   const clauses=stations.slice(i,i+36).map(f=>{const [lng,lat]=f.geometry.coordinates; return `way["building"](around:650,${lat},${lng});way["highway"~"^(residential|unclassified|service|pedestrian|footway|path|living_street)$"](around:800,${lat},${lng});`;}).join('\n');
@@ -26,7 +30,7 @@ for(const f of landmarks){
   requests.push([`landmark-${f.properties.id}`,`(way["building"](${b});way["highway"](${b}););out body geom;`]);
 }
 requests.sort((a,b)=>(a[0].startsWith('landmark')?0:a[0].startsWith('neighbourhood')?1:2)-(b[0].startsWith('landmark')?0:b[0].startsWith('neighbourhood')?1:2));
-const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 for(const [id,body] of requests.filter(([id])=>!process.argv[2]||id.includes(process.argv[2]))){
   const path=`${dir}/${id}.json`; try{await access(path);console.log(`Reuse ${id}`);continue;}catch{}
   const query=`[out:json][timeout:90][maxsize:268435456];${body}`;

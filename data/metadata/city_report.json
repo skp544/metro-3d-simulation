@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-12T09:20:12.809Z",
+  "generatedAt": "2026-12-06T06:50:09.265Z",
   "sources": [
     {
       "file": "data/raw/osm-city/2026-11-04.json",
@@ -60,21 +60,33 @@
     {
       "file": "data/raw/environment/2026-11-12/neighbourhood-07.json",
       "snapshot": "2026-11-12T08:55:14Z"
+    },
+    {
+      "file": "data/raw/environment/2026-12-06/infra-aeroways.json",
+      "snapshot": "2026-12-06T06:45:35Z"
+    },
+    {
+      "file": "data/raw/environment/2026-12-06/infra-airport-context.json",
+      "snapshot": "2026-12-06T06:46:35Z"
+    },
+    {
+      "file": "data/raw/environment/2026-12-06/infra-expressways-flyovers.json",
+      "snapshot": "2026-12-06T06:46:35Z"
     }
   ],
   "counts": {
-    "buildings": 124105,
-    "roads": 109046,
+    "buildings": 129221,
+    "roads": 112304,
     "greenAreas": 10618,
     "trees": 175644,
-    "landAreas": 19711,
+    "landAreas": 19803,
     "waterAreas": 3095,
-    "tiles": 5345
+    "tiles": 5358
   },
   "buildingHeightSources": {
-    "osm:height": 908,
-    "osm:levels": 3753,
-    "nominal": 119444
+    "osm:height": 910,
+    "osm:levels": 3851,
+    "nominal": 124460
   },
   "issues": [],
   "notes": [
